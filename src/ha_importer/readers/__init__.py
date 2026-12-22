@@ -6,8 +6,11 @@ To support a new layout, add a module with a subclass of :class:`readers.base.Re
     def matches(self, doc: Document) -> bool
     def read(self, doc: Document, source: Source, settings: Settings) -> Extraction
 
-and put it in READERS above :class:`FileOnly`, which takes any PDF or image no other
-reader claims. The first reader whose ``matches`` answers True reads the document.
+and put it in READERS above :class:`LabReport`, which takes any PDF or image with lab
+results in it no other reader claims, and :class:`FileOnly`, which takes any other.
+The first reader whose ``matches`` answers True reads the document. A lab report in a
+new layout may need no reader of its own: see ha_importer.labs for the layouts any
+report is read in.
 """
 
 from __future__ import annotations
@@ -22,10 +25,17 @@ from ha_importer.readers.athenapractice import AthenaPractice
 from ha_importer.readers.base import Reader
 from ha_importer.readers.fhir_json import FhirJson
 from ha_importer.readers.file_only import FileOnly
+from ha_importer.readers.lab_report import AthenaPortal, LabReport
 
 __all__ = ["READERS", "Reader", "read"]
 
-READERS: tuple[Reader, ...] = (FhirJson(), AthenaPractice(), FileOnly())
+READERS: tuple[Reader, ...] = (
+    FhirJson(),
+    AthenaPractice(),
+    AthenaPortal(),
+    LabReport(),
+    FileOnly(),
+)
 # Telemetry names a reader by its class (its display name is for people).
 telemetry.redact.allow("reader", (type(r).__name__ for r in READERS))
 

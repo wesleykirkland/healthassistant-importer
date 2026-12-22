@@ -1,8 +1,17 @@
-"""Lab results printed one per line, and how much to trust each one.
+"""Lab results, as a report prints them, and how much to trust each one.
 
-A results line is ``NAME  [flag] value unit  low-high``, the layout most lab
-systems print (Orchard Harvest, LabCorp and Quest summaries, practice flowsheets).
-:func:`parse` reads one text of a report into those lines; :func:`consensus` puts
+Two layouts are read, in any mix:
+
+- a results line, ``NAME  [flag] value unit  low-high``, the layout most lab systems
+  print (Orchard Harvest, LabCorp and Quest reports, practice flowsheets). The columns
+  after the value vary: a flag of its own (``215 H``, ``5.9 High``), the unit before
+  or after the range (``%  4.8-5.6``, ``65-99 mg/dL``), a lab's code at the end;
+- a card, one result to a block, as patient portals print them (athenahealth,
+  MyChart): the name on a line of its own, then its flag in words (``Normal``), its
+  range (``Expected range: 3.8-11.0``) and its value (``6.4 K/uL``), each on a line,
+  and perhaps a comment from the lab under it.
+
+:func:`parse` reads one text of a report into results; :func:`consensus` puts
 several readings of the same report side by side.
 
 Text from a PDF's text layer is exact, and one reading is enough. Text from OCR is
@@ -20,11 +29,12 @@ from __future__ import annotations
 import difflib
 import re
 from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
-from ha_importer import fhir, telemetry
-from ha_importer.codes import LOINC, Test, Unit, find_test, find_unit, norm_name
+from ha_importer import fhir, telemetry, ucum
+from ha_importer.codes import LOINC, UNITS, Test, Unit, find_test, find_unit, norm_name, norm_unit
 from ha_importer.model import Issue, Item
 
 # Possessive quantifiers (``*+``, ``++``) mark the parts that never need to give a
@@ -37,6 +47,7 @@ PANEL = re.compile(r"^\s*+Tests?:\s*+\(\d++\)(?P<rest>.+)$", re.I)
 ROW_NAME = re.compile(r"[A-Za-z][A-Za-z0-9 .,'/%()+\-]*")
 ROW_GAP = re.compile(r"\s{2,}")
 ROW_FLAG = re.compile(r"(?P<flag>[\[{(|]{1,2}\s*+[LHAN]{1,2}\s*+[\]})|]{1,2}|\*[LH]{1,2})\s*+")
+ROW_GLUED_FLAG = re.compile(r"(?P<flag>HH|LL|H|L)(?=\s|$)")
 ROW_VALUE = re.compile(r"(?P<cmp>[<>]=?)?\s?(?P<value>-?\d++(?:[.,]++\d++)*+)")
 # The unit is not possessive as a whole: "5  mg/dL 1-2" has no unit, and a range of
 # "mg/dL 1-2".
@@ -53,6 +64,62 @@ COLLECTED = re.compile(
 # The note and the lab's name are taken to the end of the line, and trimmed after.
 PATIENT_NOTE = re.compile(r"^\s*+Patient Note:\s*+(?P<note>\S.*)$", re.I)
 PERFORMED = re.compile(r"Performed at\s++(?P<lab>[A-Za-z0-9][A-Za-z0-9 .&'-]*+)\s*+(?:\(\w\))?$")
+# A flag in a column after the value: a code, bracketed or starred as labs mark it
+# ("H", "[L]", "*H", "HH*"), or a word.
+FLAG_CODE = re.compile(r"[\[{(|*]{0,2}+(?P<code>HH|LL|H|L|A)[\]})|*]{0,2}+")
+FLAG_WORDS = {
+    "high": "H",
+    "low": "L",
+    "abnormal": "A",
+    "critical high": "HH",
+    "critical low": "LL",
+}
+
+# "> OR = 40", as Quest prints ">=40".
+OR_EQUAL = re.compile(r"^(?P<cmp>[<>])\s*+or\s*+=", re.I)
+DATE_LIKE = re.compile(r"\d{1,2}[/-]\d{1,2}[/-]\d{2,4}")
+
+# The card layout (see the module's docstring). A line's columns are split at gaps of
+# three spaces or more, and only the first is read: a portal's sidebar ("Message your
+# provider ...") or a button printed beside a card is not part of it.
+CARD_COLUMN = re.compile(r"\s{3,}")
+CARD_RANGE = re.compile(
+    r"^(?:expected|reference|normal|standard|ref\.?)\s*+(?:range|interval|values?)\s*+:?\s*+"
+    r"(?P<range>\S.*+)$",
+    re.I,
+)
+# The flag in words, on a line of its own.
+CARD_STATUS = {
+    "normal": "",
+    "in range": "",
+    "abnormal": "A",
+    "out of range": "A",
+    "high": "H",
+    "above range": "H",
+    "above normal": "H",
+    "low": "L",
+    "below range": "L",
+    "below normal": "L",
+    "critical": "A",
+    "critical high": "HH",
+    "critical low": "LL",
+}
+CARD_VALUE = re.compile(
+    r"^(?P<cmp>[<>]=?)?\s?+(?P<value>-?\d++(?:[.,]\d++)*+)\s*+"
+    r"(?P<unit>[A-Za-z%/\u00b5\u03bc]\S*+)?(?:\s++(?P<flag>\S++))?$"
+)
+# The range drawn as a scale under the value: its two ends, and nothing else.
+CARD_SCALE = re.compile(r"^-?\d++(?:\.\d++)?+(?:\s++-?\d++(?:\.\d++)?+)++$")
+CARD_NAME = re.compile(r"[A-Za-z][A-Za-z0-9 .,'/%#()+&*\-]{0,59}")
+# A comment from the lab starts with a sentence's worth of words: OCR's reading of a
+# drawn scale ("a sey,") does not.
+COMMENT_WORDS = 3
+# How many lines before a card's first part its name is looked for in.
+NAME_LINES = 4
+# Lines no report's content is on: a browser's print header (it carries the page's
+# address) and footer ("1 of 5   12/21/26, 8:15 PM"), page numbers.
+PRINT_FOOTER = re.compile(r"\d++\s++of\s++\d++\s++\d{1,2}/\d{1,2}/\d{2,4}\b")
+PAGE_NUMBER = re.compile(r"page\s++\d++\s++of\s++\d++", re.I)
 
 
 def number_text(text: str) -> str:
@@ -78,6 +145,7 @@ class Reading:
     high: str
     range_text: str
     line: str
+    comment: str = ""  # what the lab wrote under a card's value
 
 
 @dataclass
@@ -92,7 +160,8 @@ class Report:
 
 
 def _range(text: str) -> tuple[str, str]:
-    text = number_text(text.strip())
+    text = text.strip().removeprefix("(").removesuffix(")").strip()
+    text = number_text(OR_EQUAL.sub(r"\g<cmp>=", text))
     for pattern in (RANGE, BELOW, ABOVE):
         match = pattern.match(text)
         if match:
@@ -114,13 +183,18 @@ def _panel_name(rest: str) -> str:
 
 
 def _row_end(line: str, pos: int) -> dict[str, str | None] | None:
-    """The flag, value, unit and range of a results line, when they start at ``pos``."""
+    """The flag, value, unit and range of a results line, when they start at ``pos``.
+    The flag may be printed before the value, or after it with no space ("212H")."""
     flag = ROW_FLAG.match(line, pos)
     value = ROW_VALUE.match(line, flag.end() if flag else pos)
-    end = value and ROW_END.match(line, value.end())
+    if not value:
+        return None
+    glued = None if flag else ROW_GLUED_FLAG.match(line, value.end())
+    end = ROW_END.match(line, glued.end() if glued else value.end())
     if not end:
         return None
-    return {"flag": flag and flag["flag"], **value.groupdict(), **end.groupdict()}
+    marked = flag["flag"] if flag else (glued and glued["flag"])
+    return {"flag": marked, **value.groupdict(), **end.groupdict()}
 
 
 def _row(line: str) -> dict[str, str | None] | None:
@@ -136,6 +210,60 @@ def _row(line: str) -> dict[str, str | None] | None:
     return None
 
 
+def _flag_word(text: str) -> str:
+    """The flag a column holds ("H", "[L]", "*H", "High"), else ""."""
+    match = FLAG_CODE.fullmatch(text)
+    return match["code"] if match else FLAG_WORDS.get(text.lower(), "")
+
+
+def _unit_token(text: str) -> bool:
+    """Whether a column holds a unit and nothing else: one a lab prints, or one with a
+    slash UCUM reads. (UCUM alone would read a lab's code, "EN", as a unit.)"""
+    if norm_unit(text) in UNITS:
+        return True
+    if not text[:1].isalpha() or any(c.isspace() for c in text):
+        return False  # "02/01/2024", a previous result's date, is no unit
+    return "/" in text and ucum.parse(text) is not None
+
+
+def _tail(flag: str, unit: str, rest: str) -> tuple[str, str, str]:
+    """The flag, unit and range text of what follows a value.
+
+    Most labs print the unit, then the range after a gap (``mg/dL  70-99``). Others
+    put the flag in a column of its own (``215 H  <200``), the unit in a column before
+    the range (``%  4.8-5.6``) or after it (``65-99 mg/dL``), a previous result and its
+    date before the unit, and their own code last (``EN``). Of several columns, the
+    range is the first that reads as one.
+    """
+    if word := _flag_word(unit):  # a flag where the unit goes: never a unit
+        flag, unit = flag or word, ""
+    columns: list[str] = []
+    for column in ROW_GAP.split(rest.strip()):
+        if not flag and (word := _flag_word(column)):
+            flag = word
+        elif not unit and _unit_token(column):
+            unit = column
+        elif column:
+            columns.append(column)
+    # A previous result's date ("02-01-2024") is no range.
+    ranged = next((c for c in columns if any(_range(c)) and not DATE_LIKE.search(c)), "")
+    words = ranged.split()
+    if not unit and len(words) > 1 and _unit_token(words[-1]):
+        unit = words[-1]
+    return flag, unit, ranged or "  ".join(columns)
+
+
+def _name(printed: str) -> str:
+    """A results line's name without a lab's footnote or site code ("WBC 01"), when
+    only the name without it is a test."""
+    bare, _, code = printed.rpartition(" ")
+    # Not "is the name with the code a test?": a near spelling would say yes
+    # ("Hemoglobin 01" is close to "Hemoglobin A1c").
+    if code.isdigit() and len(code) <= 2 and find_test(bare):
+        return bare.rstrip()
+    return printed
+
+
 def _reading(line: str, panel: int) -> Reading | None:
     row = _row(line)
     if row is None:
@@ -144,15 +272,15 @@ def _reading(line: str, panel: int) -> Reading | None:
     if ":" in name:  # "ID: EXAMPLE  000123", "Patient:  Jane  Doe"
         return None
     flag = re.sub(r"[^LHAN]", "", (row["flag"] or "").upper())
-    range_text = (row["range"] or "").strip()
+    flag, unit, range_text = _tail(flag, row["unit"] or "", row["range"] or "")
     low, high = _range(range_text)
     return Reading(
         panel=panel,
-        name=name,
+        name=_name(name),
         flag=flag,
         comparator=row["cmp"] or "",
         value=number_text(row["value"]),
-        unit=row["unit"] or "",
+        unit=unit,
         low=low,
         high=high,
         range_text=range_text,
@@ -175,12 +303,154 @@ def _detail(report: Report, line: str) -> bool:
     return False
 
 
-def parse(text: str) -> Report:
-    """Every results line of one reading of a report.
+@dataclass
+class _Card:
+    """A card being read: its name, then its parts as they come."""
+
+    name: str
+    panel: int
+    lines: list[str]
+    flag: str | None = None  # from the flag in words; None: not printed
+    range_text: str = ""
+    value: re.Match[str] | None = None
+    comment: list[str] = field(default_factory=list)
+    closed: bool = False  # a blank line has ended the comment
+
+
+class _Cards:
+    """The card layout's results, read a line at a time (see the module's docstring).
+
+    A card starts at its flag in words, or at its range or value once the card before
+    has its value; its name is one of the few lines just before. A portal's sidebar
+    ("Message your provider ...") can fall between a card's name and its parts, so of
+    those lines the name is the latest that names a test the code table knows, else
+    the latest that could be a name. A card is a result once it has its value and its
+    flag in words or its range; words under the value are the lab's comment, up to a
+    blank line or the next card.
+    """
+
+    def __init__(self, report: Report, noise: Iterable[str]) -> None:
+        self.report = report
+        self.quiet = {n.lower() for n in noise}
+        self.card: _Card | None = None
+        self.names: list[str] = []  # lines since the last card part that could be a name
+
+    def step(self, line: str, panel: int) -> None:
+        # A scale's two ends are columns apart: the whole line says it is one, not its
+        # first column (which would read as a value).
+        if CARD_SCALE.match(line.strip()):
+            return
+        text, card = first_column(line, self.quiet), self.card
+        kind = _card_kind(text) if text else ""
+        if not text:
+            if card and card.comment:
+                card.closed = True
+        elif kind:
+            self._part(kind, text, panel)
+        else:
+            if card and card.value and not card.closed and self._comment(card, text):
+                card.comment.append(text)
+            if CARD_NAME.fullmatch(text):
+                self.names = [*self.names[-(NAME_LINES - 1) :], text]
+
+    def _part(self, kind: str, text: str, panel: int) -> None:
+        """A card's part: on the card being read, or the start of the next."""
+        card, names = self.card, self.names
+        self.names = []
+        if names and (card is None or card.value is not None or kind == "status"):
+            name = next((n for n in reversed(names) if find_test(n)), names[-1])
+            if card and name in card.comment:  # the comment ran into the next card
+                del card.comment[card.comment.index(name) :]
+            self.flush()
+            card = self.card = _Card(name.rstrip(" ."), panel, [name])
+        if card is not None:
+            _take(card, kind, text)
+
+    @staticmethod
+    def _comment(card: _Card, text: str) -> bool:
+        """Whether a line under a card's value goes on its comment."""
+        return bool(card.comment) or len(text.split()) >= COMMENT_WORDS
+
+    def flush(self) -> None:
+        """The card being read, as a result if it is one."""
+        card, self.card = self.card, None
+        if card is None or card.value is None or (card.flag is None and not card.range_text):
+            return
+        value = card.value
+        marked, unit = value["flag"] or "", value["unit"] or ""
+        if not marked and _flag_word(unit):  # "6.0 H": a flag where a unit would be
+            marked, unit = unit, ""
+        flag = card.flag or _flag_word(marked)
+        words = card.range_text.split()
+        if not unit and len(words) > 1 and _unit_token(words[-1]):
+            unit = words[-1]
+        low, high = _range(card.range_text)
+        self.report.readings.append(
+            Reading(
+                panel=card.panel,
+                name=card.name,
+                flag=flag,
+                comparator=value["cmp"] or "",
+                value=number_text(value["value"]),
+                unit=unit,
+                low=low,
+                high=high,
+                range_text=card.range_text,
+                line="  ".join(card.lines),
+                comment=" ".join(card.comment),
+            )
+        )
+
+
+def first_column(line: str, quiet: Iterable[str] = ()) -> str:
+    """The first column of a line ("" for a browser's header or footer, or a line in
+    ``quiet``, lower case)."""
+    line = line.strip()
+    if "://" in line or PRINT_FOOTER.match(line) or PAGE_NUMBER.fullmatch(line):
+        return ""
+    first = CARD_COLUMN.split(line, maxsplit=1)[0]
+    return "" if first.lower() in quiet else first
+
+
+def _card_value(text: str) -> re.Match[str] | None:
+    match = CARD_VALUE.match(text)
+    if match and match["flag"] and not _flag_word(match["flag"]):
+        return None  # "1 of 5": words after the number that are not a flag
+    return match
+
+
+def _card_kind(text: str) -> str:
+    """Which part of a card a line is: "status", "range", "value", or ""."""
+    if text.lower() in CARD_STATUS:
+        return "status"
+    if CARD_RANGE.match(text):
+        return "range"
+    return "value" if _card_value(text) else ""
+
+
+def _take(card: _Card, kind: str, text: str) -> None:
+    """Put a part on the card, unless it has it already (or has its value, after
+    which only a range printed under the value is still taken)."""
+    if kind == "status" and card.flag is None and card.value is None:
+        card.flag = CARD_STATUS[text.lower()]
+    elif kind == "range" and not card.range_text:
+        card.range_text = CARD_RANGE.sub(r"\g<range>", text).strip()
+    elif kind == "value" and card.value is None:
+        card.value = _card_value(text)
+    else:
+        return
+    card.lines.append(text)
+
+
+def parse(text: str, noise: Iterable[str] = ()) -> Report:
+    """Every result of one reading of a report, results lines and cards.
 
     Panels are numbered in the order they appear (1, 2, 3, ...), not by the number
     printed in "Tests: (N)": OCR misreads that digit too ("(3)" as "(8)"), and a pass
     whose panel numbers differ would put its lines in panels the others do not have.
+
+    ``noise``: lines a reader knows are not the report's (a portal's buttons), in any
+    case; they end a card's comment as a blank line does.
     """
     report = Report()
     lines = text.split("\n")
@@ -188,13 +458,21 @@ def parse(text: str) -> Report:
     if not any(PANEL.match(line) for line in lines):
         panel = 1
         report.panels[1] = "Results"
+    cards = _Cards(report, noise)
     for line in lines:
         head = PANEL.match(line)
         if head:
+            cards.flush()
             panel += 1
             report.panels[panel] = _panel_name(head["rest"]).strip(" .")
-        elif not _detail(report, line) and panel and (reading := _reading(line, panel)):
+        elif _detail(report, line) or not panel:
+            continue
+        elif reading := _reading(line, panel):
+            cards.flush()
             report.readings.append(reading)
+        else:
+            cards.step(line, panel)
+    cards.flush()
     return report
 
 
@@ -228,6 +506,7 @@ class Result:
     line: str
     issues: list[Issue] = field(default_factory=list)
     read_as: list[str] = field(default_factory=list)  # every distinct value read
+    comment: str = ""  # the lab's comment on it, as the readings agree on it
 
     @property
     def display(self) -> str:
@@ -242,15 +521,19 @@ def _key(reading: Reading) -> str:
 Slot = tuple[int, str, int]  # (panel, test key or printed name, occurrence in the panel)
 
 
-def _closest(reading: Reading, open_slots: list[Slot]) -> Slot | None:
+def _closest(
+    reading: Reading, open_slots: list[Slot], groups: dict[Slot, list[Reading]]
+) -> Slot | None:
     """The open slot of the same panel whose name ``reading``'s is a misreading of
-    ("BUM" for BUN, "Coz" for CO2), if one is close enough."""
+    ("BUM" for BUN, "Coz" for CO2), if one is close enough: to the slot's test, or to
+    the name as another pass printed it ("e0%" for "eo%", whose test is eosinophils)."""
     name = norm_name(reading.name)
     best, score = None, 0.5
     for slot in open_slots:
         if slot[0] != reading.panel:
             continue
-        ratio = difflib.SequenceMatcher(None, name, slot[1]).ratio()
+        printed = {slot[1], *(norm_name(r.name) for r in groups[slot])}
+        ratio = max(difflib.SequenceMatcher(None, name, p).ratio() for p in printed)
         if ratio > score:
             best, score = slot, ratio
     return best
@@ -271,7 +554,7 @@ def _aligned(reports: list[Report]) -> tuple[list[Slot], dict[Slot, list[Reading
             slot: Slot = (reading.panel, key, seen[(reading.panel, key)])
             if n and slot not in groups and find_test(reading.name) is None:
                 open_slots = [s for s in order if s not in filled]
-                slot = _closest(reading, open_slots) or slot
+                slot = _closest(reading, open_slots, groups) or slot
             if slot not in groups:
                 groups[slot] = []
                 order.append(slot)
@@ -394,6 +677,10 @@ def _result(slot: Slot, readings: list[Reading], panel_name: str, passes: int, o
             )
         )
     value = value_cmp.lstrip("<>=")
+    # A comment is words, not a number to check: with OCR it is kept when two passes
+    # read it the same way, else left out (the document still has it).
+    comments = Counter(r.comment for r in readings if r.comment).most_common(1)
+    comment = next((c for c, n in comments if n >= 2 or not ocr or passes < 2), "")
     return Result(
         panel=slot[0],
         panel_name=panel_name,
@@ -411,7 +698,18 @@ def _result(slot: Slot, readings: list[Reading], panel_name: str, passes: int, o
         line=rep.line,
         issues=issues,
         read_as=read_as,
+        comment=comment,
     )
+
+
+def confident(result: Result) -> bool:
+    """Whether a result is plainly a lab result, to tell a lab report from any other
+    document: a test the code table knows, a value it passes the checks with, and its
+    range or a unit the test is reported in."""
+    test = result.test
+    if test is None or any(i.level == "error" for i in result.issues):
+        return False
+    return bool(result.low or result.high) or bool(result.unit and test.reports_in(result.unit))
 
 
 def consensus(reports: list[Report], *, ocr: bool) -> list[Result]:
@@ -469,7 +767,8 @@ def observation(rid: str, result: Result, *, when: str, notes: list[str]) -> dic
         "status": "final",
         "category": fhir.category(fhir.OBSERVATION_CATEGORY, "laboratory", "Laboratory"),
         "code": code,
-        "effectiveDateTime": when,
+        # No date: the record is held back (the reader says why), never sent undated.
+        **({"effectiveDateTime": when} if when else {}),
         "valueQuantity": fhir.quantity(
             fhir.number(result.value), result.unit, result.unit_raw, result.comparator
         ),
@@ -487,8 +786,13 @@ def observation(rid: str, result: Result, *, when: str, notes: list[str]) -> dic
     return obs
 
 
-def item(rid: str, result: Result, *, when: str, notes: list[str], ocr: bool) -> Item:
+def item(
+    rid: str, result: Result, *, when: str, notes: list[str], ocr: bool, correctable: bool = True
+) -> Item:
+    """The record of one result. ``correctable``: whether the person can fix its value
+    on the confirmation screen (False when what holds it back is not the value)."""
     unit = result.unit.display if result.unit else result.unit_raw
+    notes = [*notes, result.comment] if result.comment else notes
     return Item(
         section=f"Lab results: {result.panel_name}",
         label=result.display,
@@ -496,7 +800,7 @@ def item(rid: str, result: Result, *, when: str, notes: list[str], ocr: bool) ->
         resource=observation(rid, result, when=when, notes=notes),
         issues=list(result.issues),
         source=result.line,
-        correctable=True,
+        correctable=correctable,
         meta={
             "read_as": result.read_as,
             "unit": unit,

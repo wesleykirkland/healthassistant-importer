@@ -141,13 +141,31 @@ UNITS: dict[str, Unit] = _units(
     (
         "K/uL",
         UCUM_10E3_UL,
-        ("K/µL", "K/mcL", "K/mm3", "thou/uL", "thou/mm3", "10^3/uL", UCUM_10E3_UL),
+        (
+            "K/µL",
+            "K/mcL",
+            "K/mm3",
+            "thou/uL",
+            "thou/mm3",
+            "10^3/uL",
+            "Thousand/uL",
+            UCUM_10E3_UL,
+        ),
     ),
     ("x10E3/uL", UCUM_10E3_UL, ("x10^3/uL", "x10(3)/uL", "10E3/uL", "x10E3/µL", "x10*3/uL")),
     (
         "M/uL",
         UCUM_10E6_UL,
-        ("M/µL", "M/mcL", "M/mm3", "mil/uL", "mill/uL", "10^6/uL", UCUM_10E6_UL),
+        (
+            "M/µL",
+            "M/mcL",
+            "M/mm3",
+            "mil/uL",
+            "mill/uL",
+            "10^6/uL",
+            "Million/uL",
+            UCUM_10E6_UL,
+        ),
     ),
     ("x10E6/uL", UCUM_10E6_UL, ("x10^6/uL", "x10(6)/uL", "10E6/uL", "x10E6/µL", "x10*6/uL")),
     ("x10E9/L", "10*9/L", ("x10^9/L", "10^9/L", "10*9/L", "10E9/L", "G/L")),
@@ -532,7 +550,12 @@ TESTS: tuple[Test, ...] = (
         "2986-8",
         (NG_DL,),
         (1, 3000),
-        ("total testosterone", "testosterone, serum"),
+        (
+            "total testosterone",
+            "testosterone, serum",
+            "testosterone, total, serum",
+            "testost",
+        ),
     ),
     Test(
         "testosterone-free",
@@ -656,7 +679,14 @@ TESTS: tuple[Test, ...] = (
         "62292-8",
         (NG_ML,),
         (1, 300),
-        ("vit d oh-25", "vitamin d 25-oh", "25-oh vitamin d", "vitamin d, 25-hydroxy"),
+        (
+            "vit d oh-25",
+            "vitamin d 25-oh",
+            "25-oh vitamin d",
+            "vitamin d, 25-hydroxy",
+            "vitamin d, 25-oh, total",
+            "vitamin d,25-oh,total,ia",
+        ),
     ),
     Test(
         "vitamin-d-125",
@@ -880,7 +910,7 @@ TESTS: tuple[Test, ...] = (
         "770-8",
         (PERCENT,),
         (0, 100),
-        ("neutrophils %", "neut %", "% neutrophils", "segs", "polys"),
+        ("neutrophils %", "neut %", "% neutrophils", "segs", "polys", "ne%", "neut%"),
     ),
     Test(
         "lymphocytes",
@@ -888,7 +918,7 @@ TESTS: tuple[Test, ...] = (
         "736-9",
         (PERCENT,),
         (0, 100),
-        ("lymphs", "lymphocytes %", "lymph %", "% lymphocytes"),
+        ("lymphs", "lymphocytes %", "lymph %", "% lymphocytes", "ly%", "lymph%"),
     ),
     Test(
         "monocytes",
@@ -896,7 +926,7 @@ TESTS: tuple[Test, ...] = (
         "5905-5",
         (PERCENT,),
         (0, 100),
-        ("monos", "monocytes %", "mono %", "% monocytes"),
+        ("monos", "monocytes %", "mono %", "% monocytes", "mo%", "mono%"),
     ),
     Test(
         "eosinophils",
@@ -904,7 +934,7 @@ TESTS: tuple[Test, ...] = (
         "713-8",
         (PERCENT,),
         (0, 100),
-        ("eos", "eosinophils %", "eos %", "% eosinophils"),
+        ("eos", "eosinophils %", "eos %", "% eosinophils", "eo%", "eos%"),
     ),
     Test(
         "basophils",
@@ -912,7 +942,7 @@ TESTS: tuple[Test, ...] = (
         "706-2",
         (PERCENT,),
         (0, 100),
-        ("basos", "basophils %", "baso %", "% basophils"),
+        ("basos", "basophils %", "baso %", "% basophils", "ba%", "baso%"),
     ),
     Test(
         "immature-granulocytes",
@@ -928,7 +958,14 @@ TESTS: tuple[Test, ...] = (
         "751-8",
         _COUNT_K,
         (0, 500),
-        ("neutrophils, absolute", "absolute neutrophils", "anc", "neut #", "neutrophils (abs)"),
+        (
+            "neutrophils, absolute",
+            "absolute neutrophils",
+            "anc",
+            "neut #",
+            "neutrophils (abs)",
+            "ne#",
+        ),
     ),
     Test(
         "lymphocytes-absolute",
@@ -943,6 +980,7 @@ TESTS: tuple[Test, ...] = (
             "alc",
             "lymph #",
             "lymphocytes (abs)",
+            "ly#",
         ),
     ),
     Test(
@@ -957,6 +995,7 @@ TESTS: tuple[Test, ...] = (
             "absolute monocytes",
             "mono #",
             "monocytes (abs)",
+            "mo#",
         ),
     ),
     Test(
@@ -971,6 +1010,7 @@ TESTS: tuple[Test, ...] = (
             "absolute eosinophils",
             "eos #",
             "eosinophils (abs)",
+            "eo#",
         ),
     ),
     Test(
@@ -985,6 +1025,7 @@ TESTS: tuple[Test, ...] = (
             "absolute basophils",
             "baso #",
             "basophils (abs)",
+            "ba#",
         ),
     ),
     Test(
@@ -1116,8 +1157,9 @@ TESTS: tuple[Test, ...] = (
 
 
 def norm_name(name: str) -> str:
-    """A printed test name as compared: lower case, single spaces, no trailing dots."""
-    return re.sub(r"\s+", " ", name.strip().lower()).strip(" .:")
+    """A printed test name as compared: lower case, single spaces, no dots or stray
+    punctuation at the end ("WBC.", OCR's "ne#.,")."""
+    return re.sub(r"\s+", " ", name.strip().lower()).strip(" .:,;")
 
 
 _BY_NAME: dict[str, Test] = {}
@@ -1126,11 +1168,25 @@ for _t in TESTS:
         _BY_NAME.setdefault(norm_name(_n), _t)
 
 
+# Characters OCR takes for one another in a short name ("pit" for "plt", "e0%" for
+# "eo%"), which a close spelling misses: three letters with one wrong are not close.
+_OCR_ALIKE = str.maketrans({"1": "l", "i": "l", "|": "l", "!": "l", "0": "o"})
+# Each name with those read alike -> its test (None: two tests read alike, so neither).
+_BY_ALIKE: dict[str, Test | None] = {}
+for _n, _t in _BY_NAME.items():
+    _k = _n.translate(_OCR_ALIKE)
+    _BY_ALIKE[_k] = _t if _BY_ALIKE.get(_k, _t) is _t else None
+
+
 def find_test(name: str) -> Test | None:
-    """The test a printed name stands for: exact (any alias), else a close spelling."""
+    """The test a printed name stands for: exact (any alias), else the same with the
+    characters OCR confuses read alike, else a close spelling."""
     key = norm_name(name)
     if key in _BY_NAME:
         return _BY_NAME[key]
+    alike = _BY_ALIKE.get(key.translate(_OCR_ALIKE))
+    if alike is not None:
+        return alike
     close = difflib.get_close_matches(key, list(_BY_NAME), n=1, cutoff=0.88)
     return _BY_NAME[close[0]] if close else None
 

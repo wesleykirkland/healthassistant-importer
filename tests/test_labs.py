@@ -581,3 +581,269 @@ def test_correct_checks_the_new_value() -> None:
     assert unknown.resource["interpretation"][0]["coding"][0]["code"] == "H"  # no range
     with pytest.raises(ValueError, match="'twelve' is not a number"):
         labs.correct(unknown, "twelve")
+
+
+# ---- columns after the value --------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("line", "parts"),
+    [
+        # A flag in a column of its own, as a code or a word, before or after the unit.
+        ("Glucose   250 H   70-99 mg/dL   EX", ("Glucose", "H", "250", "mg/dL", "70-99 mg/dL")),
+        ("Glucose   250   mg/dL   H   70-99", ("Glucose", "H", "250", "mg/dL", "70-99")),
+        ("A1c   5.9  High   %   4.8-5.6", ("A1c", "H", "5.9", "%", "4.8-5.6")),
+        ("A1c   5.9  *L   %   4.8-5.6", ("A1c", "L", "5.9", "%", "4.8-5.6")),
+        # Flagged before the value: a later flag column is not taken again.
+        ("Glucose  [H] 250   H   70-99", ("Glucose", "H", "250", "", "70-99")),
+        # A flag printed against the value.
+        ("Glucose   250H   70-99", ("Glucose", "H", "250", "", "70-99")),
+        ("Glucose   250L", ("Glucose", "L", "250", "", "")),
+        # A previous result and its date before the unit and range.
+        (
+            "WBC 01   6.1   5.8   02-01-2024   x10E3/uL   3.4-10.8",
+            ("WBC", "", "6.1", "x10E3/uL", "3.4-10.8"),
+        ),
+        # A lab's code is no unit, even where UCUM would read one.
+        ("Sodium   140   135-146   EN", ("Sodium", "", "140", "", "135-146")),
+        # Ranges as labs print them.
+        ("HDL   52   > OR = 40 mg/dL", ("HDL", "", "52", "mg/dL", "> OR = 40 mg/dL")),
+        ("Sodium   138 mmol/L   (136-145)", ("Sodium", "", "138", "mmol/L", "(136-145)")),
+        # No range: the columns are kept as the range's text.
+        ("Ferritin   80 ng/mL   see   note", ("Ferritin", "", "80", "ng/mL", "see  note")),
+    ],
+)
+def test_the_columns_after_the_value(line: str, parts: tuple[str, ...]) -> None:
+    (r,) = labs.parse(line).readings
+    assert (r.name, r.flag, r.value, r.unit, r.range_text) == parts
+
+
+@pytest.mark.parametrize(
+    ("line", "name"),
+    [
+        ("Hemoglobin 01   14.2 g/dL", "Hemoglobin"),  # not "Hemoglobin A1c", a near spelling
+        ("Widgetase 01   14.2 g/dL", "Widgetase 01"),  # the name without it is no test
+        ("Factor 123   14.2 g/dL", "Factor 123"),  # three digits: part of the name
+    ],
+)
+def test_a_footnote_after_a_name(line: str, name: str) -> None:
+    (r,) = labs.parse(line).readings
+    assert r.name == name
+
+
+def test_ranges_with_or_equal_and_brackets() -> None:
+    assert labs._range("> OR = 40") == ("40", "")
+    assert labs._range("<or=5.5") == ("", "5.5")
+    assert labs._range("(3.5-5.0)") == ("3.5", "5.0")
+
+
+# ---- cards ------------------------------------------------------------------------
+
+PORTAL = "\n".join(
+    [
+        "Test Results - EXAMPLE CLINIC        https://portal.example.test/results",
+        "CBC w/ auto diff",
+        "Ordered by Sam Okafor, DO",
+        "March 3, 2025",
+        "View results over time",
+        "                                     Message your provider if you have",
+        "                                     questions about your test results.",
+        "WBC.",
+        "  Normal",
+        "Expected range: 3.8-11.0",
+        "            6.4 K/uL",
+        "      3.8             11",
+        "",
+        "ly#.",
+        "  High",
+        "Expected range: 0.4-4.8          Ask AI",
+        "1 of 2                                   03/10/25, 9:00 AM",
+        "Test Results - EXAMPLE CLINIC        https://portal.example.test/results",
+        "            5.2 K/uL",
+        "      0.4  4.8",
+        "",
+        "testost",
+        "                                     questions about",
+        "  Normal",
+        "                                     your test results.",
+        "Expected range: 264-916",
+        "            512 NG/dL",
+        "",
+        "      264             916",
+        "A comment from the lab, made up",
+        "for a test.",
+        "",
+        "Ask AI",
+        "Page 2 of 2",
+    ]
+)
+
+
+def test_cards() -> None:
+    report = labs.parse(PORTAL, noise=("ask ai",))
+    got = [
+        (r.name, r.flag, r.value, r.unit, r.low, r.high, r.range_text, r.comment)
+        for r in report.readings
+    ]
+    assert got == [
+        ("WBC", "", "6.4", "K/uL", "3.8", "11.0", "3.8-11.0", ""),
+        # Split across the page break, around the browser's footer and header.
+        ("ly#", "H", "5.2", "K/uL", "0.4", "4.8", "0.4-4.8", ""),
+        # The sidebar between the name and the card is not the name.
+        (
+            "testost",
+            "",
+            "512",
+            "NG/dL",
+            "264",
+            "916",
+            "264-916",
+            "A comment from the lab, made up for a test.",
+        ),
+    ]
+    assert report.readings[0].line == "WBC.  Normal  Expected range: 3.8-11.0  6.4 K/uL"
+    results = labs.consensus([report], ocr=False)
+    assert [(r.display, r.issues) for r in results] == [
+        ("WBC", []),
+        ("Lymphocytes (absolute)", []),
+        ("Testosterone, total", []),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # A card with no flag in words: its range, and the unit printed with the range.
+        (
+            "WBC\nNormal range: 3.8 - 10.8 K/uL\n6.0 H",
+            [("WBC", "H", "6.0", "K/uL", "3.8 - 10.8 K/uL")],
+        ),
+        # A range under the value, and a second flag or value, which are not taken.
+        (
+            "WBC\nHigh\nLow\n12.0\n13.0\nReference range: 3.8-10.8",
+            [("WBC", "H", "12.0", "", "3.8-10.8")],
+        ),
+        # A value alone, with neither a flag in words nor a range: no card.
+        ("WBC\n6.0", []),
+        # Words after the number that are no flag: not a value.
+        ("WBC\nNormal\n1 of 5", []),
+        # Parts with no name before them.
+        ("Normal\n6.0", []),
+        # Of the lines before a card, the one that names a test; else the latest.
+        ("Sodium\nsee the sidebar\nNormal\n140", [("Sodium", "", "140", "", "")]),
+        ("Widgetase\nsee the sidebar\nNormal\n140", [("see the sidebar", "", "140", "", "")]),
+        # A card waiting for its value is replaced by one that starts with its flag.
+        ("WBC\nNormal\nRBC\nHigh\n6.1", [("RBC", "H", "6.1", "", "")]),
+        # A line between a card's flag and its range is not a new card's name.
+        ("WBC\nNormal\nsidebar\nExpected range: 3.8-11\n6.0", [("WBC", "", "6.0", "", "3.8-11")]),
+    ],
+)
+def test_card_parts(text: str, expected: list[tuple[str, ...]]) -> None:
+    got = [(r.name, r.flag, r.value, r.unit, r.range_text) for r in labs.parse(text).readings]
+    assert got == expected
+
+
+def test_a_comment_ends_at_the_next_card() -> None:
+    """With OCR there is no blank line between a comment and the next card: the next
+    card's name is taken off the comment."""
+    text = "\n".join(
+        [
+            "Sodium",
+            "Normal",
+            "140 mmol/L",
+            "eee",  # a drawn scale, as OCR reads it: no comment starts with it
+            "Hemolyzed sample, repeat if",
+            "it matters.",
+            "Potassium",
+            "Low",
+            "3.1 mmol/L",
+        ]
+    )
+    got = [(r.name, r.comment) for r in labs.parse(text).readings]
+    assert got == [
+        ("Sodium", "Hemolyzed sample, repeat if it matters."),
+        ("Potassium", ""),
+    ]
+
+
+def test_cards_and_results_lines_together() -> None:
+    text = "\n".join(
+        [
+            "Tests: (1) Lipids",
+            "WBC",
+            "Normal",
+            "6.0",
+            "Sodium   140 mmol/L   135-146",  # ends the card before it
+            "Tests: (2) Thyroid",
+            "TSH",
+            "Normal",
+            "1.8",
+        ]
+    )
+    got = [(r.panel, r.name, r.value) for r in labs.parse(text).readings]
+    assert got == [(1, "WBC", "6.0"), (1, "Sodium", "140"), (2, "TSH", "1.8")]
+
+
+def test_ocr_keeps_a_comment_two_passes_agree_on() -> None:
+    def card(comment: str) -> str:
+        return f"Sodium\nNormal\n140 mmol/L\n{comment}"
+
+    agreed = labs.consensus(
+        [
+            labs.parse(card(c))
+            for c in ("Repeat a fasting test.", "Repeat a fasting test.", "Repeat a fastinq test.")
+        ],
+        ocr=True,
+    )
+    assert agreed[0].comment == "Repeat a fasting test."
+    each = labs.consensus(
+        [labs.parse(card(c)) for c in ("Repeat a fasting test.", "Repeat a fastinq test.")],
+        ocr=True,
+    )
+    assert each[0].comment == ""
+    single = labs.consensus([labs.parse(card("Repeat a fastinq test."))], ocr=True)
+    assert single[0].comment == "Repeat a fastinq test."
+    entry = labs.item("o1", agreed[0], when="2025-03-03", notes=["Fasting."], ocr=True)
+    assert entry.resource["note"] == [{"text": "Fasting."}, {"text": "Repeat a fasting test."}]
+
+
+def test_a_misread_name_is_aligned_by_how_other_passes_printed_it() -> None:
+    """ "e0%" is not close to the slot's test (eosinophils), but it is to "eo%"."""
+    passes = [
+        "eo%.\nNormal\nExpected range: 0.3-5.1\n2.2 %",
+        "eo%.\nNormal\nExpected range: 0.3-5.1\n2.2 %",
+        "e0%\nNormal\nExpected range: 0.3-5.1\n2.2 %",
+    ]
+    results = labs.consensus([labs.parse(p) for p in passes], ocr=True)
+    assert [(r.display, r.issues) for r in results] == [("Eosinophils (%)", [])]
+
+
+def test_confident() -> None:
+    results = _consensus(
+        "\n".join(
+            [
+                "Sodium   140 mmol/L   135-146",  # range
+                "Glucose   89 mg/dL",  # a unit glucose is reported in
+                "Glucose   89 g/dL",  # a unit it is not
+                "Widgetase   12 U/L   1-20",  # no test
+                "Magnesium   42 mg/dL",  # implausible: an error
+                "Sodium   140",  # neither range nor unit
+            ]
+        ),
+        ocr=False,
+    )
+    assert {k: labs.confident(r) for k, r in results.items()} == {
+        "sodium#1": True,
+        "glucose#1": True,
+        "glucose#2": False,
+        "widgetase#1": False,
+        "magnesium#1": False,
+        "sodium#2": False,
+    }
+
+
+def test_an_undated_result_has_no_date() -> None:
+    (result,) = labs.consensus([labs.parse("Sodium   140 mmol/L")], ocr=False)
+    obs = labs.observation("o1", result, when="", notes=[])
+    assert "effectiveDateTime" not in obs
+    assert not labs.item("o1", result, when="", notes=[], ocr=False, correctable=False).correctable

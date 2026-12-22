@@ -1,0 +1,411 @@
+{
+  "reader": "lab report (any layout)",
+  "kind": "Lab report",
+  "title": "",
+  "date": "2025-03-03",
+  "how_read": "text layer",
+  "patient": {
+    "name": "Example, Robin T",
+    "birth_date": "1985-07-04",
+    "chart_number": "900001"
+  },
+  "rows": [
+    {
+      "section": "Lab results: Lab results",
+      "label": "WBC",
+      "value": "6.1 x10E3/uL · range 3.4-10.8",
+      "destination": "Lab result (biomarker reading)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "Observation",
+        "id": "8a769fb73c445a1bd65a8c6b0fd4b72ea46f9e3d",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "laboratory",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "WBC",
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "6690-2",
+              "display": "WBC"
+            }
+          ]
+        },
+        "effectiveDateTime": "2025-03-03T07:50:00-05:00",
+        "valueQuantity": {
+          "value": 6.1,
+          "unit": "x10E3/uL",
+          "system": "http://unitsofmeasure.org",
+          "code": "10*3/uL"
+        },
+        "issued": "2025-03-03T07:50:00-05:00",
+        "referenceRange": [
+          {
+            "low": {
+              "value": 3.4,
+              "unit": "x10E3/uL",
+              "system": "http://unitsofmeasure.org",
+              "code": "10*3/uL"
+            },
+            "high": {
+              "value": 10.8,
+              "unit": "x10E3/uL",
+              "system": "http://unitsofmeasure.org",
+              "code": "10*3/uL"
+            },
+            "text": "3.4-10.8"
+          }
+        ]
+      }
+    },
+    {
+      "section": "Lab results: Lab results",
+      "label": "RBC",
+      "value": "4.71 x10E6/uL · range 4.14-5.80",
+      "destination": "Lab result (biomarker reading)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "Observation",
+        "id": "8f9f383e12c2f35d6b743c9e6a3fed4470357c62",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "laboratory",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "RBC",
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "789-8",
+              "display": "RBC"
+            }
+          ]
+        },
+        "effectiveDateTime": "2025-03-03T07:50:00-05:00",
+        "valueQuantity": {
+          "value": 4.71,
+          "unit": "x10E6/uL",
+          "system": "http://unitsofmeasure.org",
+          "code": "10*6/uL"
+        },
+        "issued": "2025-03-03T07:50:00-05:00",
+        "referenceRange": [
+          {
+            "low": {
+              "value": 4.14,
+              "unit": "x10E6/uL",
+              "system": "http://unitsofmeasure.org",
+              "code": "10*6/uL"
+            },
+            "high": {
+              "value": 5.8,
+              "unit": "x10E6/uL",
+              "system": "http://unitsofmeasure.org",
+              "code": "10*6/uL"
+            },
+            "text": "4.14-5.80"
+          }
+        ]
+      }
+    },
+    {
+      "section": "Lab results: Lab results",
+      "label": "Hemoglobin",
+      "value": "14.2 g/dL · range 13.0-17.7",
+      "destination": "Lab result (biomarker reading)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "Observation",
+        "id": "4eb946779a8167f681c362d4aab7d9fb03a00639",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "laboratory",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "Hemoglobin",
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "718-7",
+              "display": "Hemoglobin"
+            }
+          ]
+        },
+        "effectiveDateTime": "2025-03-03T07:50:00-05:00",
+        "valueQuantity": {
+          "value": 14.2,
+          "unit": "g/dL",
+          "system": "http://unitsofmeasure.org",
+          "code": "g/dL"
+        },
+        "issued": "2025-03-03T07:50:00-05:00",
+        "referenceRange": [
+          {
+            "low": {
+              "value": 13.0,
+              "unit": "g/dL",
+              "system": "http://unitsofmeasure.org",
+              "code": "g/dL"
+            },
+            "high": {
+              "value": 17.7,
+              "unit": "g/dL",
+              "system": "http://unitsofmeasure.org",
+              "code": "g/dL"
+            },
+            "text": "13.0-17.7"
+          }
+        ]
+      }
+    },
+    {
+      "section": "Lab results: Lab results",
+      "label": "Platelets",
+      "value": "248 x10E3/uL · range 150-450",
+      "destination": "Lab result (biomarker reading)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "Observation",
+        "id": "c8eae8ad53296dd6cd28a19d34c67fb9167dc883",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "laboratory",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "Platelets",
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "777-3",
+              "display": "Platelets"
+            }
+          ]
+        },
+        "effectiveDateTime": "2025-03-03T07:50:00-05:00",
+        "valueQuantity": {
+          "value": 248,
+          "unit": "x10E3/uL",
+          "system": "http://unitsofmeasure.org",
+          "code": "10*3/uL"
+        },
+        "issued": "2025-03-03T07:50:00-05:00",
+        "referenceRange": [
+          {
+            "low": {
+              "value": 150,
+              "unit": "x10E3/uL",
+              "system": "http://unitsofmeasure.org",
+              "code": "10*3/uL"
+            },
+            "high": {
+              "value": 450,
+              "unit": "x10E3/uL",
+              "system": "http://unitsofmeasure.org",
+              "code": "10*3/uL"
+            },
+            "text": "150-450"
+          }
+        ]
+      }
+    },
+    {
+      "section": "Lab results: Lab results",
+      "label": "Hemoglobin A1c",
+      "value": "5.9 % · high · range 4.8-5.6",
+      "destination": "Lab result (biomarker reading)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "Observation",
+        "id": "5bea21105ed9bd04ff45a61f53fd0d20909f048d",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "laboratory",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "Hemoglobin A1c",
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "4548-4",
+              "display": "Hemoglobin A1c"
+            }
+          ]
+        },
+        "effectiveDateTime": "2025-03-03T07:50:00-05:00",
+        "valueQuantity": {
+          "value": 5.9,
+          "unit": "%",
+          "system": "http://unitsofmeasure.org",
+          "code": "%"
+        },
+        "issued": "2025-03-03T07:50:00-05:00",
+        "interpretation": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                "code": "H",
+                "display": "High"
+              }
+            ]
+          }
+        ],
+        "referenceRange": [
+          {
+            "low": {
+              "value": 4.8,
+              "unit": "%",
+              "system": "http://unitsofmeasure.org",
+              "code": "%"
+            },
+            "high": {
+              "value": 5.6,
+              "unit": "%",
+              "system": "http://unitsofmeasure.org",
+              "code": "%"
+            },
+            "text": "4.8-5.6"
+          }
+        ]
+      }
+    },
+    {
+      "section": "Lab reports",
+      "label": "Lab results",
+      "value": "5 results",
+      "destination": "Lab report",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "DiagnosticReport",
+        "id": "1e496193a62db95e3c811db851c9417c78107169",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
+                "code": "LAB",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "Lab results"
+        },
+        "effectiveDateTime": "2025-03-03T07:50:00-05:00",
+        "result": [
+          {
+            "reference": "Observation/8a769fb73c445a1bd65a8c6b0fd4b72ea46f9e3d",
+            "display": "WBC"
+          },
+          {
+            "reference": "Observation/8f9f383e12c2f35d6b743c9e6a3fed4470357c62",
+            "display": "RBC"
+          },
+          {
+            "reference": "Observation/4eb946779a8167f681c362d4aab7d9fb03a00639",
+            "display": "Hemoglobin"
+          },
+          {
+            "reference": "Observation/c8eae8ad53296dd6cd28a19d34c67fb9167dc883",
+            "display": "Platelets"
+          },
+          {
+            "reference": "Observation/5bea21105ed9bd04ff45a61f53fd0d20909f048d",
+            "display": "Hemoglobin A1c"
+          }
+        ],
+        "issued": "2025-03-03T07:50:00-05:00"
+      }
+    },
+    {
+      "section": "Original document",
+      "label": "reference-lab-text.pdf",
+      "value": "application/pdf, 2 KB",
+      "destination": "Document (file on the chart)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "DocumentReference",
+        "id": "958da64f56195d37409dc267f9c46759bc5af712",
+        "status": "current",
+        "type": {
+          "text": "Lab report"
+        },
+        "content": [
+          {
+            "attachment": {
+              "contentType": "application/pdf",
+              "data": "<2702 bytes, sha256 62182233033ffb427fd5b2290637c1187f706fa9cc9a21db2827769e44b630e5>",
+              "title": "Lab report"
+            }
+          }
+        ],
+        "date": "2025-03-03T00:00:00Z"
+      }
+    }
+  ],
+  "skipped": [
+    {
+      "section": "Ordered by",
+      "reason": "kept on the document",
+      "text": "Sam Okafor DO"
+    }
+  ]
+}

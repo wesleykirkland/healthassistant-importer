@@ -38,6 +38,7 @@ from ha_importer.config import Settings, Source
 from ha_importer.document import Document, has_text
 from ha_importer.ids import record_id, source_key
 from ha_importer.model import Extraction, Issue, Item, PatientOnDocument, Skipped
+from ha_importer.readers import lab_report
 from ha_importer.readers.base import Reader
 
 # The provider and location keep the spaces around them (the caller strips them): a
@@ -166,27 +167,18 @@ def _lab(doc: Document, head: Header, source: Source, settings: Settings) -> Ext
     results = labs.consensus(reports, ocr=ocr)
     collected = next((r.collected for r in reports if r.collected), None)
     when = _collected_when(collected, settings) or head.date
-    notes = next((r.notes for r in reports if r.notes), [])
-    performer = next((r.performer for r in reports if r.performer), "")
+    notes, conclusion = lab_report.conclusion(reports)
     chart = head.chart
-
-    items, by_panel, skipped = _lab_results(results, chart, when, notes, ocr=ocr)
-    panels = labs.panel_names(reports)
-    conclusion = "; ".join([*notes, *([f"Performed at {performer}"] if performer else [])])
-    for n, members in by_panel.items():
-        rid = record_id(chart, "lab-panel", when, str(n))
-        report = _panel_report(rid, panels.get(n, "Results"), when, members, conclusion)
-        items.append(
-            Item(
-                section="Lab reports",
-                label=panels.get(n, "Results"),
-                value=f"{len(members)} results",
-                resource=report,
-            )
-        )
+    how = lab_report.Records(
+        when=when,
+        result_id=lambda r: record_id(chart, "lab", when, str(r.panel), r.key),
+        panel_id=lambda n, _name, _members: record_id(chart, "lab-panel", when, str(n)),
+        panels=labs.panel_names(reports),
+        notes=notes,
+        conclusion=conclusion,
+    )
+    items, skipped = lab_report.records(results, how, ocr=ocr)
     items.append(_file_item(doc, head, record_id(chart, "file", head.date, head.kind), None))
-    if not results:
-        skipped.append(Skipped("Results", "no results lines found in this report"))
     return Extraction(
         reader=AthenaPractice.name,
         kind="Lab report",
@@ -207,53 +199,6 @@ def _collected_when(collected: tuple[str, str] | None, settings: Settings) -> st
     date, time = collected
     # An unreadable time still leaves the day.
     return (fhir.us_datetime(date, time, settings.zone) if time else "") or fhir.us_date(date)
-
-
-def _lab_results(
-    results: list[labs.Result], chart: str, when: str, notes: list[str], *, ocr: bool
-) -> tuple[list[Item], dict[int, list[Item]], list[Skipped]]:
-    """The results' records, and each panel's members (by panel number)."""
-    items: list[Item] = []
-    by_panel: dict[int, list[Item]] = {}
-    skipped: list[Skipped] = []
-    first: dict[tuple[str, str, str], Item] = {}
-    for result in results:
-        # One draw printed in two panels (calcium in a CMP and with a PTH): one reading,
-        # which both panels' reports point at.
-        same = (result.display, f"{result.comparator}{result.value}", result.unit_raw)
-        if same in first and not result.issues:
-            by_panel.setdefault(result.panel, []).append(first[same])
-            skipped.append(
-                Skipped(
-                    f"Lab results: {result.panel_name}",
-                    f"{result.display} {result.value} is the same result as in "
-                    f"{first[same].section.removeprefix('Lab results: ')}: imported once",
-                )
-            )
-            continue
-        rid = record_id(chart, "lab", when, str(result.panel), result.key)
-        entry = labs.item(rid, result, when=when, notes=notes, ocr=ocr)
-        items.append(entry)
-        first.setdefault(same, entry)
-        by_panel.setdefault(result.panel, []).append(entry)
-    return items, by_panel, skipped
-
-
-def _panel_report(rid: str, name: str, when: str, members: list[Item], conclusion: str) -> dict:
-    report = {
-        "resourceType": "DiagnosticReport",
-        "id": rid,
-        "status": "final",
-        "category": fhir.category(fhir.V2_0074, "LAB", "Laboratory"),
-        "code": {"text": name},
-        "effectiveDateTime": when,
-        "result": [fhir.ref(m.resource, m.label) for m in members],
-    }
-    if "T" in when:
-        report["issued"] = when
-    if conclusion:
-        report["conclusion"] = conclusion
-    return report
 
 
 # ---- chart notes (visits and the rest) -----------------------------------------

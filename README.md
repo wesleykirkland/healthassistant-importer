@@ -18,8 +18,17 @@ the same import code as yourphr-sync (`phr_sync`), so its records look the same.
 | --- | --- | --- |
 | **athenaPractice (Centricity) chart prints**, e.g. from ezAccess portals: office visits and other chart notes | the PDF's text | the visit with its doctor and facility; diagnoses (ICD-10); past medical and surgical history; family history; smoking status; vital signs (blood pressure as one reading); active medications; the whole note as text on the visit; the PDF |
 | **athenaPractice lab reports** (the lab system's results lines; often a picture of text) | the PDF's text, else OCR, read six times at different resolutions and compared | each result with its unit, reference range and flag (LOINC-coded when the test is known); one lab report per panel; the PDF |
+| **athenahealth patient portal test results** (the browser's print of a result: a card per test, "Expected range", the value) | the PDF's text, else OCR, compared across passes | each result with its unit, range and flag, and the lab's comment on it as a note; a lab report named after the test, dated the day the portal gives; the PDF |
+| **lab reports in any other layout**: a lab's own report (Quest, LabCorp, a hospital lab), another portal's print, a scan or a photo of one | the PDF's text, else OCR, compared across passes | each result, as a results line (flag, unit and range in whichever columns the lab prints them) or a card; the patient, birth date and chart number the report names; dated by the collection date, else the date it was resulted, else the first date it prints (saying so); the PDF |
 | **FHIR R4 JSON**: a Bundle, a single resource or a list | as it is | every resource, except the Patient |
 | **any other PDF or image** | nothing is read from it | the file, as a document on the chart. Health Assistant can read it itself (its OCR and AI extraction) if you tick that |
+
+A document is taken for a lab report when at least one of its results is plainly one:
+a test the code table knows, with a plausible value and its range or a unit it is
+reported in. A lab report that gives no date for its results, or whose date the OCR
+passes do not agree on, is held back (a reading filed on the wrong day sits in the
+wrong place on every trend); its file is still kept. A test's printed name that OCR
+misread ("pit" for "plt") is matched with the characters OCR confuses read alike.
 
 To support another layout, add a reader: see `src/ha_importer/readers/__init__.py`.
 
@@ -185,7 +194,10 @@ mise run image   # build ha-importer:dev
 ```
 
 `tests/data` holds made-up fixture documents (written by `tests/data/make_pdfs.py`, kept
-with Git LFS: run `git lfs pull` after cloning). `tests/test_r2r.py` checks each reads to
+with Git LFS: run `git lfs pull` after cloning): athenaPractice prints, a patient
+portal's test results and two reference labs' reports, as text and as scans. To add one
+without rewriting the others' pixels, name it: `uv run python tests/data/make_pdfs.py
+new-fixture.pdf`. `tests/test_r2r.py` checks each reads to
 the records in its `<name>.r2r.json`; after an intended change, rewrite those with
 `UPDATE_R2R=1 uv run pytest tests/test_r2r.py` and review the diff.
 
