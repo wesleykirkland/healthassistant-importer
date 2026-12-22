@@ -173,9 +173,15 @@ def test_serve(
     config: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     calls = []
+    steps = []
+    monkeypatch.setenv("OTEL_SDK_DISABLED", "true")
     monkeypatch.setattr("uvicorn.run", lambda app, **kw: calls.append((app, kw)))
+    monkeypatch.setattr("ha_importer.logs.setup", lambda: steps.append("logs"))
+    monkeypatch.setattr("ha_importer.telemetry.shutdown", lambda: steps.append("shutdown"))
     assert cli.main(["--config", config, "serve", "--port", "9999"]) == 0
     ((app, kw),) = calls
-    assert kw == {"host": "127.0.0.1", "port": 9999, "log_level": "warning"}
+    # uvicorn's own logging config is skipped: its lines go through the PHI-safe handler.
+    assert kw == {"host": "127.0.0.1", "port": 9999, "log_level": "info", "log_config": None}
     assert app.title == "healthassistant-importer"
-    assert capsys.readouterr().out.strip().endswith("on http://127.0.0.1:9999")
+    assert steps == ["logs", "shutdown"]
+    assert "on http://127.0.0.1:9999" in capsys.readouterr().out

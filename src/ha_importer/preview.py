@@ -21,6 +21,8 @@ possible duplicate of a record from somewhere else.
 
 from __future__ import annotations
 
+import re
+from collections import Counter
 from collections.abc import Set
 from dataclasses import dataclass, field
 from typing import Any
@@ -30,6 +32,7 @@ from phr_sync import documents, extras
 from phr_sync.transform import IMPORTABLE_TYPES, stable_id, to_ha_entries
 from pydantic import ValidationError
 
+from ha_importer import telemetry
 from ha_importer.existing import Existing
 from ha_importer.model import Extraction, Item
 
@@ -53,6 +56,12 @@ _OBSERVATIONS = {
 }
 PLACEHOLDER_PATIENT = "00000000-0000-4000-8000-000000000000"
 LEFT_OUT = "left out by you"
+FILE_BYTES = "the file's bytes: they go with the record that links to them"
+NEEDS_FIX = "has a problem to fix first (below)"
+REFUSED = "Health Assistant would refuse it (FHIR validation)"
+OTHER_CHART = "the document is for someone else (confirm the chart above)"
+LEFT_OUT_DUPLICATE = "left out: it may already be in Health Assistant (tick it to import)"
+LEFT_OUT_UNLINKED = "left out: it would show nowhere in Health Assistant (tick it to import)"
 
 
 @dataclass
@@ -210,10 +219,10 @@ def _linked_binaries(resources: list[dict[str, Any]]) -> set[str]:
 def _row(entry: Item, resource: dict[str, Any], linked: set[str], excluded: Set[str]) -> Row:
     where, why = destination(resource)
     if entry.key in linked:
-        why = "the file's bytes: they go with the record that links to them"
+        why = FILE_BYTES
     choosable = not why
     if not why and entry.blocked:
-        why = "has a problem to fix first (below)"
+        why = NEEDS_FIX
     if not why and entry.key in excluded:
         why = LEFT_OUT
     return Row(entry, where, not why, why, choosable, resource=resource)
@@ -228,7 +237,7 @@ def _hold_invalid(rows: list[Row], source_key: str) -> None:
     for row in rows:
         if row.item.key in errors:
             row.imported = row.choosable = False
-            row.reason = "Health Assistant would refuse it (FHIR validation)"
+            row.reason = REFUSED
             row.errors = [errors[row.item.key]]
 
 
@@ -252,7 +261,7 @@ def _check_patient(result: DocumentPlan, chart_birth_date: str, chart_confirmed:
     for row in result.rows:
         if row.imported:
             row.imported = False
-            row.reason = "the document is for someone else (confirm the chart above)"
+            row.reason = OTHER_CHART
 
 
 def _mark_existing(rows: list[Row], existing: Existing, source_key: str) -> None:
@@ -267,7 +276,7 @@ def _mark_existing(rows: list[Row], existing: Existing, source_key: str) -> None
         row.already = match.text
         row.duplicate = not match.ours
         if row.duplicate and row.reason == LEFT_OUT:
-            row.reason = "left out: it may already be in Health Assistant (tick it to import)"
+            row.reason = LEFT_OUT_DUPLICATE
 
 
 def _mark_biomarkers(rows: list[Row], existing: Existing) -> None:
@@ -281,7 +290,7 @@ def _mark_biomarkers(rows: list[Row], existing: Existing) -> None:
         row.biomarker = found.text
         row.unlinked = bool(found.problem)
         if row.unlinked and row.reason == LEFT_OUT:
-            row.reason = "left out: it would show nowhere in Health Assistant (tick it to import)"
+            row.reason = LEFT_OUT_UNLINKED
 
 
 def plan(
@@ -298,16 +307,92 @@ def plan(
     are already there (none is said without it, as in the command line). ``extraction``
     is not changed.
     """
-    resources = _inlined(extraction.items)
-    linked = _linked_binaries(resources)
-    rows = [
-        _row(entry, resource, linked, excluded)
-        for entry, resource in zip(extraction.items, resources, strict=True)
-    ]
-    _hold_invalid(rows, extraction.source_key)
-    if existing is not None:
-        _mark_existing(rows, existing, extraction.source_key)
-        _mark_biomarkers(rows, existing)
-    result = DocumentPlan(extraction, rows)
-    _check_patient(result, chart_birth_date, chart_confirmed)
-    return result
+    with telemetry.span(
+        "plan records", **{"ha_importer.existing": existing is not None}
+    ) as current:
+        resources = _inlined(extraction.items)
+        linked = _linked_binaries(resources)
+        rows = [
+            _row(entry, resource, linked, excluded)
+            for entry, resource in zip(extraction.items, resources, strict=True)
+        ]
+        _hold_invalid(rows, extraction.source_key)
+        if existing is not None:
+            _mark_existing(rows, existing, extraction.source_key)
+            _mark_biomarkers(rows, existing)
+        result = DocumentPlan(extraction, rows)
+        _check_patient(result, chart_birth_date, chart_confirmed)
+        current.set_attributes(_plan_counts(result))
+        return result
+
+
+# ---- telemetry: what a plan says, in words that carry nothing of the document --------
+
+DESTINATIONS = frozenset(
+    {
+        *_PLACES.values(),
+        *_OBSERVATIONS.values(),
+        "Reading (biomarker)",
+        "Document (file on the chart)",
+        "Visit note (added to the visit's notes)",
+        "Note (clinical event)",
+        *(f"Clinical event: {label}" for label in extras.EVENT_TYPES.values()),
+    }
+)
+OUTCOMES = (
+    "imported",
+    "no_place",
+    "file_bytes",
+    "invalid",
+    "other_chart",
+    "needs_fix",
+    "duplicate",
+    "no_biomarker",
+    "left_out",
+    "other",
+)
+
+
+def destination_slug(where: str) -> str:
+    """A destination as a short word: one of a closed set, never the record's text."""
+    if where == "-":
+        return "none"
+    if where not in DESTINATIONS:
+        return "other"
+    return re.sub(r"[^a-z0-9]+", "_", where.lower()).strip("_")
+
+
+_REASONS = {
+    FILE_BYTES: "file_bytes",
+    REFUSED: "invalid",
+    OTHER_CHART: "other_chart",
+    NEEDS_FIX: "needs_fix",
+    LEFT_OUT_DUPLICATE: "duplicate",
+    LEFT_OUT_UNLINKED: "no_biomarker",
+    LEFT_OUT: "left_out",
+}
+
+
+def outcome(row: Row) -> str:
+    """Imported, or why not, as one of :data:`OUTCOMES`."""
+    if row.imported:
+        return "imported"
+    if row.destination == "-":
+        return "no_place"
+    return _REASONS.get(row.reason, "other")
+
+
+def _plan_counts(result: DocumentPlan) -> dict[str, Any]:
+    where = Counter(destination_slug(r.destination) for r in result.rows)
+    why = Counter(outcome(r) for r in result.rows)
+    return {
+        "ha_importer.records": len(result.rows),
+        "ha_importer.patient_mismatch": bool(result.patient_mismatch),
+        **telemetry.counts("destination", dict(where)),
+        **telemetry.counts("outcome", dict(why)),
+    }
+
+
+telemetry.redact.allow("destination", {destination_slug(d) for d in DESTINATIONS})
+telemetry.redact.allow("destination", ("none", "other"))
+telemetry.redact.allow("outcome", OUTCOMES)

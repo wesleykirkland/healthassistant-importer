@@ -19,6 +19,11 @@ dependencies = [
   "fhir.resources>=8.0",
   "httpx>=0.28",
   "jinja2>=3.1",
+  "opentelemetry-api>=1.46",
+  "opentelemetry-exporter-otlp-proto-http>=1.46",
+  "opentelemetry-instrumentation-fastapi>=0.67b2",
+  "opentelemetry-instrumentation-httpx>=0.67b2",
+  "opentelemetry-sdk>=1.46",
   "python-multipart>=0.0.20",
   "uvicorn>=0.38",
   # Health Assistant's import rules (stable ids, fitting each resource to what its

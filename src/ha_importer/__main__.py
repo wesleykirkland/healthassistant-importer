@@ -125,11 +125,15 @@ def cmd_read(args: argparse.Namespace) -> int:
 def cmd_serve(args: argparse.Namespace) -> int:
     import uvicorn
 
+    from ha_importer import telemetry
     from ha_importer.web import create_app
 
     settings = _settings(args)
     print(f"healthassistant-importer {__version__} on http://{args.host}:{args.port}")
-    uvicorn.run(create_app(settings), host=args.host, port=args.port, log_level="warning")
+    # PHI-safe logs on stdout (uvicorn's included: log_config=None) and OTLP when set.
+    with telemetry.running():
+        app = create_app(settings)
+        uvicorn.run(app, host=args.host, port=args.port, log_level="info", log_config=None)
     return 0
 
 

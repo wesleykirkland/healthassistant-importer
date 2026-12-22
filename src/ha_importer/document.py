@@ -19,9 +19,12 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from ha_importer import telemetry
 
 # Resolutions each PDF page is rendered at for OCR. Misreads cluster (a slashed zero
 # read as "90" at several resolutions), so six passes: a reading is taken only when it
@@ -37,7 +40,10 @@ TOOLS = {
 
 PDF = "application/pdf"
 FHIR_JSON = "application/fhir+json"
+OTHER = "application/octet-stream"
 IMAGES = {b"\x89PNG\r\n\x1a\n": "image/png", b"\xff\xd8\xff": "image/jpeg"}
+telemetry.redact.allow("tool", TOOLS)
+telemetry.redact.allow("content_type", (PDF, FHIR_JSON, OTHER, *IMAGES.values()))
 
 # Characters a check mark or bullet in a practice system's font turns into.
 _GLYPHS = re.compile("[\u00c3\u00c2\uf0fc\uf0a7\u2022\u25aa\u25cf]")
@@ -62,20 +68,32 @@ def missing_tools() -> list[str]:
 TOOL_ENV = {"OMP_THREAD_LIMIT": "1"}
 
 
-def run(tool: str, *args: str) -> bytes:
-    exe = shutil.which(tool)
-    if exe is None:
-        raise ToolMissing(f"{tool} is not installed: {TOOLS[tool]}")
-    env = {**os.environ, **TOOL_ENV}
-    try:
-        proc = subprocess.run(
-            [exe, *args], capture_output=True, timeout=TIMEOUT, check=False, env=env
-        )
-    except subprocess.TimeoutExpired as exc:
-        raise ReadError(f"{tool} took longer than {TIMEOUT}s") from exc
-    if proc.returncode != 0:
-        raise ReadError(f"{tool} failed (exit {proc.returncode})")
-    return proc.stdout
+def _failed(tool: str, failure: str) -> None:
+    telemetry.tool_failures.add(1, {"tool": tool, "failure": failure})
+
+
+def run(tool: str, *args: str, dpi: int | None = None) -> bytes:
+    """``tool`` run on ``args``; its span names the tool, the resolution and the exit
+    status, never a file."""
+    attrs = {"ha_importer.tool": tool, "ha_importer.tool.dpi": dpi}
+    with telemetry.span("run tool", **attrs) as current:
+        exe = shutil.which(tool)
+        if exe is None:
+            _failed(tool, "missing")
+            raise ToolMissing(f"{tool} is not installed: {TOOLS[tool]}")
+        env = {**os.environ, **TOOL_ENV}
+        try:
+            proc = subprocess.run(
+                [exe, *args], capture_output=True, timeout=TIMEOUT, check=False, env=env
+            )
+        except subprocess.TimeoutExpired as exc:
+            _failed(tool, "timeout")
+            raise ReadError(f"{tool} took longer than {TIMEOUT}s") from exc
+        current.set_attribute("ha_importer.tool.exit_code", proc.returncode)
+        if proc.returncode != 0:
+            _failed(tool, "exit")
+            raise ReadError(f"{tool} failed (exit {proc.returncode})")
+        return proc.stdout
 
 
 def clean(text: str) -> str:
@@ -89,10 +107,12 @@ def has_text(text: str) -> bool:
     return len(re.sub(r"\s+", "", text)) >= 40
 
 
-def tesseract(image: Path) -> str:
+def tesseract(image: Path, dpi: int | None = None) -> str:
     # --psm 6: one uniform block of text, which keeps a report's columns on one line;
     # preserve_interword_spaces keeps the gaps between columns.
-    out = run("tesseract", str(image), "-", "--psm", "6", "-c", "preserve_interword_spaces=1")
+    out = run(
+        "tesseract", str(image), "-", "--psm", "6", "-c", "preserve_interword_spaces=1", dpi=dpi
+    )
     return out.decode("utf-8", errors="replace")
 
 
@@ -127,6 +147,7 @@ class Document:
     content_type: str = ""
     _text: str | None = field(default=None, repr=False)
     _ocr: list[str] | None = field(default=None, repr=False)
+    pages: int = field(default=0, repr=False)  # as read (text layer or OCR); 0: not known
 
     def __post_init__(self) -> None:
         if not self.content_type:
@@ -149,35 +170,46 @@ class Document:
                     path = Path(tmp) / "in.pdf"
                     path.write_bytes(self.data)
                     raw = run("pdftotext", "-layout", "-enc", "UTF-8", str(path), "-")
+                self.pages = raw.count(b"\f")  # pdftotext ends every page with one
                 self._text = clean(raw.decode("utf-8", errors="replace"))
         return self._text
 
     def ocr(self) -> list[str]:
         """The text as OCR reads it: one pass per resolution for a PDF, one for an image."""
         if self._ocr is None:
-            self._ocr = self._read_ocr()
+            if not (self.is_pdf or self.is_image):
+                self._ocr = []
+                return self._ocr
+            start = time.monotonic()
+            with telemetry.span("ocr", **{"ha_importer.image": self.is_image}) as current:
+                self._ocr = self._read_ocr()
+                current.set_attribute("ha_importer.ocr.passes", len(self._ocr))
+                current.set_attribute("ha_importer.pages", self.pages)
+            telemetry.ocr_duration.record(time.monotonic() - start)
         return self._ocr
 
     def _read_ocr(self) -> list[str]:
-        if not (self.is_pdf or self.is_image):
-            return []
         with tempfile.TemporaryDirectory(prefix="ha-importer-") as tmp:
             folder = Path(tmp)
             if self.is_image:
                 image = folder / ("in.png" if self.content_type == "image/png" else "in.jpg")
                 image.write_bytes(self.data)
+                self.pages = 1
                 return [clean(tesseract(image))]
             pdf = folder / "in.pdf"
             pdf.write_bytes(self.data)
 
             def one_pass(dpi: int) -> str:
-                prefix = folder / f"r{dpi}"
-                run("pdftoppm", "-r", str(dpi), "-gray", "-png", str(pdf), str(prefix))
-                pages = sorted(folder.glob(f"r{dpi}-*.png"), key=_page_number)
-                return clean("\n".join(tesseract(p) for p in pages))
+                with telemetry.span("ocr pass", **{"ha_importer.ocr.dpi": dpi}) as current:
+                    prefix = folder / f"r{dpi}"
+                    run("pdftoppm", "-r", str(dpi), "-gray", "-png", str(pdf), str(prefix), dpi=dpi)
+                    pages = sorted(folder.glob(f"r{dpi}-*.png"), key=_page_number)
+                    current.set_attribute("ha_importer.pages", len(pages))
+                    self.pages = max(self.pages, len(pages))
+                    return clean("\n".join(tesseract(p, dpi) for p in pages))
 
             with ThreadPoolExecutor(max_workers=len(OCR_DPI)) as pool:
-                return list(pool.map(one_pass, OCR_DPI))
+                return list(pool.map(telemetry.in_context(one_pass), OCR_DPI))
 
     def readable(self) -> tuple[str, str]:
         """The best single text of the document and how it was read: the text layer

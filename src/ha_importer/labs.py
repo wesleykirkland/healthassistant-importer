@@ -23,7 +23,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any
 
-from ha_importer import fhir
+from ha_importer import fhir, telemetry
 from ha_importer.codes import LOINC, Test, Unit, find_test, find_unit, norm_name
 from ha_importer.model import Issue, Item
 
@@ -418,15 +418,20 @@ def consensus(reports: list[Report], *, ocr: bool) -> list[Result]:
     """The results lines of a report, each checked across ``reports`` (several OCR
     passes, or the one text layer)."""
     passes = len(reports)
-    names = panel_names(reports)
-    order, groups = _aligned(reports)
-    out = []
-    for slot in order:
-        result = _result(slot, groups[slot], names.get(slot[0], "Results"), passes, ocr)
-        if not any(i.level == "error" for i in result.issues):
-            _check(result, ocr)
-        out.append(result)
-    return out
+    attrs = {"ha_importer.ocr": ocr, "ha_importer.ocr.passes": passes}
+    with telemetry.span("ocr consensus", **attrs) as current:
+        names = panel_names(reports)
+        order, groups = _aligned(reports)
+        out = []
+        for slot in order:
+            result = _result(slot, groups[slot], names.get(slot[0], "Results"), passes, ocr)
+            if not any(i.level == "error" for i in result.issues):
+                _check(result, ocr)
+            out.append(result)
+        levels = Counter(i.level for r in out for i in r.issues)
+        current.set_attribute("ha_importer.results", len(out))
+        current.set_attributes(telemetry.counts("issues", dict(levels)))
+        return out
 
 
 def _range_json(result: Result) -> list[dict[str, Any]] | None:

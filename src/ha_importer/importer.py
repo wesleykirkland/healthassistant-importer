@@ -29,7 +29,9 @@ from phr_sync.metrics import Metrics
 from phr_sync.sync import Config, sync_extras
 from phr_sync.transform import to_ha_entries, transaction_bundles
 
-from ha_importer import fhir
+from ha_importer import fhir, logs, telemetry
+
+log = logging.getLogger(__name__)
 
 CHUNK = 500
 
@@ -75,19 +77,71 @@ def run(
     capture = _Capture()
     logger = logging.getLogger("phr_sync")
     logger.addHandler(capture)
-    previous = logger.level
+    previous, propagate = logger.level, logger.propagate
     logger.setLevel(logging.INFO)
-    try:
-        sent = fhir.localize_dates(copy.deepcopy(resources), zone or ZoneInfo("UTC"))
-        _run(ha, sent, source_key, patient_id, read_documents, outcome)
-    except SyncError as exc:
-        outcome.ok = False
-        outcome.errors.append(str(exc))
-    finally:
-        logger.removeHandler(capture)
-        logger.setLevel(previous)
-        outcome.log = capture.lines
+    # Its lines name doctors and records: kept for the result page, never passed on.
+    logger.propagate = False
+    attrs = {"ha_importer.resources": len(resources), "ha_importer.read_documents": read_documents}
+    with telemetry.span("import document", **attrs) as current:
+        try:
+            sent = fhir.localize_dates(copy.deepcopy(resources), zone or ZoneInfo("UTC"))
+            _run(ha, sent, source_key, patient_id, read_documents, outcome)
+        except SyncError as exc:
+            telemetry.fail(current, exc)
+            telemetry.import_failures.add(1, {"stage": "http"})
+            outcome.ok = False
+            outcome.errors.append(str(exc))
+        finally:
+            logger.removeHandler(capture)
+            logger.setLevel(previous)
+            logger.propagate = propagate
+            outcome.log = capture.lines
+        _summarize(current, outcome)
     return outcome
+
+
+def _summarize(current: telemetry.Span, outcome: Outcome) -> None:
+    """The outcome in counts: on the span, and as the one log line of the import."""
+    counts = {
+        "created": outcome.created,
+        "updated": outcome.updated,
+        "errors": len(outcome.errors),
+        "warnings": len(outcome.warnings),
+        "log_lines": len(outcome.log),
+    }
+    current.set_attributes({"ha_importer.ok": outcome.ok, **telemetry.counts("import", counts)})
+    if not outcome.ok:
+        telemetry.fail(current)
+    log.info(
+        "import %s: %d created, %d updated, %d errors, %d warnings (%d lines kept for the page)",
+        logs.Safe("ok" if outcome.ok else "failed"),
+        *counts.values(),
+    )
+
+
+def _bundle(ha: HealthAssistant, i: int, bundle: dict[str, Any], outcome: Outcome) -> bool:
+    """One chunk into Health Assistant; False when it stored nothing (rejected)."""
+    attrs = {"ha_importer.chunk": i, "ha_importer.entries": len(bundle.get("entry") or [])}
+    with telemetry.span("import bundle", **attrs) as current:
+        result = ha.import_bundle(f"ha-importer-{i}.json", bundle)
+        created = sum((result.get("created_resources") or {}).values())
+        updated = sum((result.get("updated_resources") or {}).values())
+        outcome.created += created
+        outcome.updated += updated
+        errors = [str(e) for e in result.get("errors") or []]
+        outcome.errors.extend(errors)
+        outcome.warnings.extend(str(w) for w in result.get("warnings") or [])
+        current.set_attributes(
+            telemetry.counts(
+                "import", {"created": created, "updated": updated, "errors": len(errors)}
+            )
+        )
+        if errors and not (created or updated):
+            # Health Assistant validates the whole bundle first; nothing was stored.
+            telemetry.fail(current)
+            telemetry.import_failures.add(1, {"stage": "bundle"})
+            return False
+        return True
 
 
 def _run(
@@ -101,17 +155,10 @@ def _run(
     xstats = extras.ExtrasStats()
     resources = extras.attach_notes(documents.inline_binaries(resources), xstats)
     entries, _ = to_ha_entries(resources, source_key=source_key, patient_id=patient_id)
-    for i, bundle in enumerate(transaction_bundles(entries, CHUNK)):
-        result = ha.import_bundle(f"ha-importer-{i}.json", bundle)
-        created = sum((result.get("created_resources") or {}).values())
-        updated = sum((result.get("updated_resources") or {}).values())
-        outcome.created += created
-        outcome.updated += updated
-        errors = [str(e) for e in result.get("errors") or []]
-        outcome.errors.extend(errors)
-        outcome.warnings.extend(str(w) for w in result.get("warnings") or [])
-        if errors and not (created or updated):
-            # Health Assistant validates the whole bundle first; nothing was stored.
+    bundles = transaction_bundles(entries, CHUNK)
+    telemetry.trace.get_current_span().set_attribute("ha_importer.chunks", len(bundles))
+    for i, bundle in enumerate(bundles):
+        if not _bundle(ha, i, bundle, outcome):
             outcome.ok = False
             return
     cfg = Config.from_env(
@@ -121,6 +168,7 @@ def _run(
             "PHR_SYNC_DOCUMENTS_EXTRACT": "true" if read_documents else "",
         }
     )
+    # phr_sync's spans (clinical events, visits, documents) nest under the import's.
     ok = sync_extras(
         cfg,
         Metrics(),
@@ -132,5 +180,6 @@ def _run(
         doctors=DoctorMap(),
     )
     if not ok:
+        telemetry.import_failures.add(1, {"stage": "follow_up"})
         outcome.ok = False
         outcome.errors.append("a follow-up step failed (events, visits or documents): see the log")

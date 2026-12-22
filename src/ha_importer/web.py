@@ -11,6 +11,7 @@ host names in ``allowed_hosts`` (no DNS rebinding).
 
 from __future__ import annotations
 
+import logging
 import secrets
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -22,17 +23,19 @@ from fastapi import APIRouter, FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from phr_sync.clients import HealthAssistant, SyncError
 from starlette.datastructures import FormData
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from ha_importer import __version__, health, importer, labs, preview, readers
+from ha_importer import __version__, health, importer, labs, logs, preview, readers, telemetry
 from ha_importer.config import Settings, Source
 from ha_importer.document import Document, ReadError
 from ha_importer.existing import Existing
 from ha_importer.model import Extraction
 
 HERE = Path(__file__).parent
+log = logging.getLogger(__name__)
 COOKIE = "ha_importer"
 LOGIN_PAGE = "login.html"
 PAGES = Jinja2Templates(directory=HERE / "templates")
@@ -113,7 +116,24 @@ def create_app(settings: Settings, transport: httpx.BaseTransport | None = None)
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     app.state.shared = Shared(settings, transport)
     app.include_router(router)
+    app.add_exception_handler(Exception, unhandled)
+    # A server span per request, named by its route template (never the path).
+    FastAPIInstrumentor.instrument_app(
+        app, excluded_urls="/healthz,/static/", exclude_spans=["receive", "send"]
+    )
     return app
+
+
+def unhandled(request: Request, exc: Exception) -> Response:
+    """An exception no route handled: logged by type and route template, not its message."""
+    route = getattr(request.scope.get("route"), "path", "(no route)")
+    log.error(
+        "unhandled %s on %s %s",
+        logs.Safe(type(exc).__name__),
+        logs.Safe(request.method),
+        logs.Safe(route),
+    )
+    return PlainTextResponse("Internal Server Error", status_code=500)
 
 
 def shared_of(request: Request) -> Shared:
@@ -179,7 +199,9 @@ def login(
     try:
         ha = health.sign_in(shared.settings, email.strip(), password, shared.transport)
     except SyncError as exc:
+        log.info("sign-in refused")
         return render(request, LOGIN_PAGE, 401, error=str(exc), email=email)
+    log.info("signed in")
     token = secrets.token_urlsafe(32)
     shared.sessions[token] = Session(ha, email.strip())
     response = to_login()
@@ -241,6 +263,8 @@ async def read(
             if plan is not None:
                 upload.excluded = set(plan.left_out_at_first)
     session.batches[batch.id] = batch
+    read_ok = sum(1 for u in uploads if u.extraction is not None)
+    log.info("read %d files: %d read, %d not read", len(uploads), read_ok, len(uploads) - read_ok)
     return to_review(batch.id)
 
 
@@ -320,7 +344,12 @@ def take_choices(upload: Upload, i: int, form: FormData, checked: set[str]) -> N
 
 def import_upload(session: Session, batch: Batch, upload: Upload, zone: ZoneInfo) -> None:
     plan = upload.plan(batch.chart)
-    if plan is None or not plan.to_import:
+    if plan is None:
+        return
+    for row in plan.rows:
+        where = preview.destination_slug(row.destination)
+        telemetry.records.add(1, {"destination": where, "outcome": preview.outcome(row)})
+    if not plan.to_import:
         return
     upload.outcome = importer.run(
         session.ha,

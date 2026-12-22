@@ -14,6 +14,7 @@ from typing import Any
 import httpx
 from phr_sync.clients import HealthAssistant, SyncError
 
+from ha_importer import telemetry
 from ha_importer.config import Settings
 
 PAGE = 50
@@ -49,6 +50,7 @@ def sign_in(
     if not settings.ha_url:
         raise SyncError("Health Assistant's address is not set (ha_url in the config, or HA_URL)")
     ha = HealthAssistant(settings.ha_url, host=settings.ha_host, transport=transport)
+    telemetry.instrument_http(ha.http)  # a client span for every call, phr_sync's too
     try:
         ha.sign_in(email, password)
     except SyncError:

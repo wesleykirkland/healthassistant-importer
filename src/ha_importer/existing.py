@@ -46,7 +46,7 @@ from phr_sync import documents, extras, visits
 from phr_sync.clients import HealthAssistant, SyncError
 from phr_sync.transform import IMPORTABLE_TYPES, stable_id, to_ha_entries
 
-from ha_importer import fhir
+from ha_importer import fhir, telemetry
 from ha_importer.codes import LOINC, RXNORM
 
 PAGE = 200
@@ -66,6 +66,7 @@ _LISTS = {
     "documents": "documents",
     "biomarkers": "biomarker catalog",
 }
+telemetry.redact.allow("list", _LISTS)
 _UNCHECKED = {
     "": "those are shown without an 'already imported' or 'possible duplicate' note",
     "biomarkers": "readings are shown without the biomarker each would go to",
@@ -190,17 +191,29 @@ class Existing:
             "documents": lambda: documents.keys_in(ha.document_names()),
             "biomarkers": lambda: _items(_get(ha, "biomarkers", "/api/v1/biomarkers/", {})),
         }
-        for name, read in readers.items():
+        with telemetry.span("load existing records") as current:
+            for name, read in readers.items():
+                found._load(name, read)
+            current.set_attribute("ha_importer.lists_failed", len(found.unknown))
+            current.set_attributes(
+                telemetry.counts("existing", {n: len(getattr(found, n)) for n in readers})
+            )
+        return found
+
+    def _load(self, name: str, read: Callable[[], Any]) -> None:
+        """One list, under its own span; a failure is a warning and leaves it unknown."""
+        with telemetry.span("existing list", **{"ha_importer.list": name}) as current:
             try:
-                setattr(found, name, read())
+                setattr(self, name, read())
             except (SyncError, httpx.HTTPError, ValueError, AttributeError) as exc:
                 # ValueError: not JSON; AttributeError: JSON of another shape.
-                found.unknown.add(name)
-                found.warnings.append(
+                telemetry.fail(current, exc)
+                self.unknown.add(name)
+                self.warnings.append(
                     f"Could not check Health Assistant's {_LISTS[name]} for records already "
                     f"there ({type(exc).__name__}: {exc}); {_UNCHECKED.get(name, _UNCHECKED[''])}."
                 )
-        return found
+            current.set_attribute("ha_importer.records", len(getattr(self, name)))
 
     def biomarker(self, r: dict[str, Any]) -> Biomarker | None:
         """The biomarker Health Assistant would link a reading to; None when its
