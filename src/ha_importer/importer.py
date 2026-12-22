@@ -266,9 +266,10 @@ def _range(
     assert p.range is not None
     shown = p.range.shown()
     name = str(made.get("name") or p.name)
-    known = bool(ranges.unit_id(p.range, units))
+    # No unit printed: a row with none, for a biomarker made from a reading with none.
+    known = bool(ranges.unit_id(p.range, units)) or not p.range.unit
     try:
-        unit_id = catalog.ensure_unit(ha, units, p.range)
+        unit_id = catalog.ensure_unit(ha, units, p.range) if p.range.unit else None
         if not known:
             symbol = (ranges.new_unit(p.range) or {}).get("symbol", p.range.unit)
             outcome.prepared.append(f"added unit \u201c{symbol}\u201d to Health Assistant")

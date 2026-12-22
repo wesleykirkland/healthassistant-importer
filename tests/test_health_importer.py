@@ -292,9 +292,10 @@ def test_a_range_in_a_unit_health_assistant_lacks_adds_it(settings: Settings, fa
         existing.Prepare("6301-6", "INR", "INR", range=ranges.Printed(0.8, 1.2)),
     ]
     outcome = importer.run(ha, [], source_key="k", patient_id=PATIENT_ID, prepare=prepare)
-    assert outcome.warnings == [
-        "range 0.8-1.2 not added to \u201cINR\u201d (no unit was printed with the range)"
-    ]
+    assert outcome.warnings == []
+    # printed with no unit: a row with none (Health Assistant: for a reading in any unit)
+    (inr,) = next(b for b in fake.biomarkers if b["code"] == "6301-6")["reference_ranges"]
+    assert (inr["low"], inr["high"], inr["unit_id"]) == (0.8, 1.2, None)
     assert "added unit \u201cng/mL\u201d to Health Assistant" in outcome.prepared
     unit = next(u for u in fake.units if u["symbol"] == "ng/mL")
     (row,) = next(b for b in fake.biomarkers if b["code"] == "2857-1")["reference_ranges"]

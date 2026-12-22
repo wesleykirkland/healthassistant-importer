@@ -320,6 +320,7 @@ def test_ranges(table: loinc.Table) -> None:
         bio("t7", "Potassium", "2823-3"),
         bio("t8", "Calcium", "17861-6"),
         bio("t9", "INR", "6301-6"),
+        bio("t10", "ALT", "1742-6"),
         bio("s1", "Fasting Glucose", "2345-7", tenant=False),
     ]
     rows[3]["reference_ranges"] = [{"low": 70, "high": 99, "unit_id": "unit-mg"}]
@@ -348,11 +349,13 @@ def test_ranges(table: loinc.Table) -> None:
         ranged(obs("t7", "K", unit="mEq/L"), 3.5, 5.1),  # a unit HA does not know
         ranged(obs("t8", "Calcium", unit="mg/dL"), 8.6, 10.3),  # a global min/max
         obs("t2", "Sodium", unit="mmol/L"),  # printed no range
-        ranged(obs("t9", "INR", unit=""), 0.8, 1.2),  # printed with no unit
+        ranged(obs("t9", "INR", unit=""), 0.8, 1.2),  # printed with no unit: none
+        ranged(obs("t10", "ALT", unit=""), 7, 52),  # no unit, but another reading has one
+        obs("t10", "ALT", unit="U/L"),
     ]
     p = catalog.plan(rows, readings, table, CONCEPTS, units)
     got = {c.biomarker: c for c in by_kind(p, "range")}
-    assert set(got) == {"t1", "t3", "t5", "t7"}
+    assert set(got) == {"t1", "t3", "t5", "t7", "t9"}
     t1 = got["t1"]
     assert t1.apply
     assert (t1.low, t1.high, t1.range_text, t1.unit, t1.unit_id, t1.sex) == (
@@ -380,7 +383,12 @@ def test_ranges(table: loinc.Table) -> None:
     t7 = got["t7"]
     assert (t7.apply, t7.unit, t7.unit_id) == (True, "mEq/L", "")
     assert t7.why.endswith("; adds the unit \u201cmEq/L\u201d to Health Assistant")
-    assert p.left_alone["readings print a range with no unit: no range"] == ["INR (LOINC 6301-6)"]
+    t9 = got["t9"]
+    assert (t9.apply, t9.unit, t9.unit_id, t9.low, t9.high) == (True, "", "", 0.8, 1.2)
+    assert t9.why.endswith("; with no unit, as none of its readings has one")
+    assert p.left_alone["readings print a range with no unit, but others have one: no range"] == [
+        "ALT (LOINC 1742-6)"
+    ]
 
 
 def test_relinks(table: loinc.Table) -> None:
@@ -481,10 +489,16 @@ def test_plan_file_round_trip(table: loinc.Table) -> None:
     assert changes == p.changes
     assert meta["fingerprint"] == p.fingerprint
     assert "change" not in meta
+    assert meta["planner"] == catalog.PLANNER
+    version = {"planner": catalog.PLANNER}
     for bad in ({"change": [{"kind": "explode"}]}, {"change": ["x"]}):
         with pytest.raises(ValueError, match="change #1: not a change"):
-            catalog.loads(bad)
-    assert catalog.loads({}) == ([], {})
+            catalog.loads(version | bad)
+    assert catalog.loads(version) == ([], version)
+    # a plan by an older planner (or none recorded) is refused: its rules have changed
+    for old in ({}, {"planner": catalog.PLANNER - 1}):
+        with pytest.raises(ValueError, match="older version of the planner"):
+            catalog.loads(old | {"change": data["change"]})
 
 
 # ---- applying -----------------------------------------------------------------------------
@@ -800,14 +814,17 @@ def test_apply_adds_the_unit_a_range_needs(
         ranged(obs("t2", "Sodium", unit="MEQ/L"), 135, 145),  # the same unit, by then
         ranged(obs("t3", "ALP", unit="U/L"), 40, 129),
     ]
+    fake.biomarkers.append(bio("t4", "INR", "6301-6"))
+    fake.observations.append(ranged(obs("t4", "INR", unit=""), 0.8, 1.2))
     changes = [c for c in _plan(fake, ha, table) if c.kind == "range"]
     assert {c.unit_id for c in changes} == {""}
     fake.fail_writes = {"units": 400}  # as 0.17.1: its seed-provenance write fails
     results = {r.change.biomarker: (r.outcome, r.detail) for r in catalog.apply(ha, changes)}
     assert results["t1"] == ("failed", "Health Assistant unit \u201cmEq/L\u201d: HTTP 400")
     fake.fail_writes = {}
+    assert results["t4"] == ("done", "")  # no unit: none to add
     results = {r.change.biomarker: r.outcome for r in catalog.apply(ha, changes)}
-    assert results == {"t1": "done", "t2": "done", "t3": "done"}
+    assert results == {"t1": "done", "t2": "done", "t3": "done", "t4": "already"}
     made = {u["symbol"]: u for u in fake.units if u["symbol"] in ("mEq/L", "U/L")}
     assert made["mEq/L"] | {"id": ""} == {
         "id": "",
@@ -819,6 +836,7 @@ def test_apply_adds_the_unit_a_range_needs(
     assert len([u for u in fake.units if u["symbol"].lower() == "meq/l"]) == 1
     rows = {b["id"]: b for b in fake.biomarkers}
     assert rows["t2"]["reference_ranges"][0]["unit_id"] == made["mEq/L"]["id"]
+    assert rows["t4"]["reference_ranges"][0]["unit_id"] is None
 
 
 def test_new_units() -> None:

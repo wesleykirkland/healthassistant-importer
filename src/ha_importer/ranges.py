@@ -13,7 +13,9 @@ high (or the text alone, "<5", "Negative", when the lab printed no bounds), in t
 unit the reading was printed in (Health Assistant matches a row to a reading by unit
 id, so a unit it does not know is added to it first: ``new_unit``), for one sex only
 when the range itself says so (FHIR ``appliesTo``; never inferred from the patient),
-with no age bounds. The
+with no age bounds. A range printed with no unit (an INR's, a titer's) gets a row
+with no unit, which Health Assistant applies to a reading in any unit: only for a
+biomarker none of whose readings has a unit. The
 global min/max is left alone: it has no unit to be read in.
 """
 
@@ -60,9 +62,11 @@ class Printed:
         for_sex = f" ({self.sex.lower()})" if self.sex else ""
         return f"{what} {self.unit}".strip() + for_sex
 
-    def body(self, unit_id: str) -> dict[str, Any]:
-        """``POST /biomarkers/{id}/reference-ranges``: no age bounds, no conditions."""
-        out: dict[str, Any] = {"unit_id": unit_id}
+    def body(self, unit_id: str | None) -> dict[str, Any]:
+        """``POST /biomarkers/{id}/reference-ranges``: no age bounds, no conditions.
+        No unit id (a range printed with no unit): the row is for a reading in any
+        unit, which is right only for a biomarker whose readings have none."""
+        out: dict[str, Any] = {"unit_id": unit_id or None}
         if self.bounds:
             out |= {"low": self.low, "high": self.high}
         else:

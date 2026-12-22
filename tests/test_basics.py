@@ -162,6 +162,14 @@ def test_find_unit() -> None:
     )
     assert codes.find_unit("ulU/ML") == (codes.UNITS["uiu/ml"], False)
     assert codes.find_unit("furlongs") == (None, False)
+    # grams per liter, never a cell count (x10E9/L), whatever the case
+    assert codes.find_unit("g/L") == (codes.Unit("g/L", "g/L"), True)
+    assert codes.find_unit("G/L") == (codes.Unit("g/L", "g/L"), True)
+
+
+def test_units_share_no_spelling() -> None:
+    with pytest.raises(ValueError, match="'G/L' spells both g/L and x10E9/L"):
+        codes._units(("g/L", "g/L", ()), ("x10E9/L", "10*9/L", ("G/L",)))
 
 
 def test_reports_in() -> None:

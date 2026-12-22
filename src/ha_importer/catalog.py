@@ -563,8 +563,10 @@ class _Planner:
         day, chosen = in_unit[0]
         was = self.uncoded.get(row.id, row)  # applied first: as it is now
         unit_id = ranges.unit_id(chosen, self.units)
-        if not chosen.unit:
-            self.left["readings print a range with no unit: no range"].append(row.shown())
+        if not chosen.unit and self.readings.units[row.id]:
+            self.left["readings print a range with no unit, but others have one: no range"].append(
+                row.shown()
+            )
             return
         agree = sum(1 for _, p in in_unit if p.same() == chosen.same())
         others = len(dated) - len(in_unit)
@@ -572,7 +574,9 @@ class _Planner:
         why += f" readings in {chosen.unit or 'no unit'} printed it"
         if others:
             why += f" ({others} in other units not counted)"
-        if not unit_id:
+        if not chosen.unit:
+            why += "; with no unit, as none of its readings has one"
+        elif not unit_id:
             why += f"; adds the unit \u201c{chosen.unit}\u201d to Health Assistant"
         warnings = (
             []
@@ -847,8 +851,7 @@ def ensure_unit(ha: HealthAssistant, units: dict[str, str], p: ranges.Printed) -
     if found:
         return found
     body = ranges.new_unit(p)
-    if body is None:
-        raise SyncError("no unit was printed with the range")
+    assert body is not None, "a range printed with no unit needs none"
     made = _write(
         ha, "POST", "/api/v1/biomarkers/units", f"unit \u201c{body['symbol']}\u201d", body
     )
@@ -1012,7 +1015,8 @@ class _Applier:
         row = self._row(change.biomarker)
         printed = change.printed()
         unit_id = change.unit_id or ranges.unit_id(printed, self.units)
-        if row is not None and unit_id and _wanted(printed.body(unit_id)) in row.ranges:
+        known = bool(unit_id) or not printed.unit  # no unit printed: a row with none
+        if row is not None and known and _wanted(printed.body(unit_id)) in row.ranges:
             return Result(change, "already")  # before the stale check: coded since
         stale = self._stale(change, row)
         if stale:
@@ -1020,7 +1024,7 @@ class _Applier:
         assert row is not None
         if row.has_range:
             return Result(change, "stale", "it has a range now: plan again")
-        body = printed.body(unit_id or ensure_unit(self.ha, self.units, printed))
+        body = printed.body(unit_id if known else ensure_unit(self.ha, self.units, printed))
         add_range(self.ha, row.id, body)
         self.rows[row.id] = replace(row, ranges=(*row.ranges, _wanted(body)))
         return Result(change, "done")
@@ -1064,7 +1068,7 @@ def apply(ha: HealthAssistant, changes: list[Change]) -> list[Result]:
     as it is now (see the module docstring)."""
     with telemetry.span("catalog apply", **{"ha_importer.changes": len(changes)}) as current:
         raw = {str(b["id"]): b for b in read_catalog(ha) if b.get("id")}
-        unitless = any(c.kind == "range" and not c.unit_id for c in changes)
+        unitless = any(c.kind == "range" and c.unit and not c.unit_id for c in changes)
         units = read_units(ha) if unitless else {}
         applier = _Applier(ha, {k: Row.of(v) for k, v in raw.items()}, raw, units=units)
         # A range first, on the biomarker as planned: it needs none of the others (and
@@ -1104,10 +1108,16 @@ def _toml(value: Any) -> str:
     return json.dumps(str(value), ensure_ascii=False)
 
 
+# The planner's rules, as a plan file records them: apply refuses a plan made by other
+# rules (2: a merge only within one LOINC method; ranges add the unit they need).
+PLANNER = 2
+
+
 def dumps(p: Plan, ha_url: str) -> str:
     """The plan as TOML: one ``[[change]]`` per change, the left-alone lists after."""
     lines = [_HEADER]
     meta = {
+        "planner": PLANNER,
         "ha_url": ha_url,
         "created": p.created,
         "fingerprint": p.fingerprint,
@@ -1125,7 +1135,10 @@ def dumps(p: Plan, ha_url: str) -> str:
 
 
 def loads(data: dict[str, Any]) -> tuple[list[Change], dict[str, Any]]:
-    """The changes in a parsed plan file, and its other keys."""
+    """The changes in a parsed plan file, and its other keys. A plan the planner's
+    rules have changed since is refused: plan again."""
+    if data.get("planner") != PLANNER:
+        raise ValueError("made by an older version of the planner: run catalog plan again")
     known = {f.name for f in fields(Change)}
     changes = []
     for n, raw in enumerate(data.get("change") or [], 1):

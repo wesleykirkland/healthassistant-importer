@@ -79,12 +79,17 @@ class Unit:
 
 
 def _units(*rows: tuple[str, str, tuple[str, ...]]) -> dict[str, Unit]:
-    """Each unit under its display spelling and every other spelling a report uses."""
+    """Each unit under its display spelling and every other spelling a report uses.
+    Spellings are compared in lower case, so two units may not share one: "G/L"
+    (giga per liter, for cell counts) would take "g/L" (grams per liter) away."""
     out: dict[str, Unit] = {}
     for display, code, spellings in rows:
         unit = Unit(display, code)
         for spelling in (display, *spellings):
-            out[norm_unit(spelling)] = unit
+            key = norm_unit(spelling)
+            if out.get(key, unit) != unit:
+                raise ValueError(f"{spelling!r} spells both {out[key].display} and {display}")
+            out[key] = unit
     return out
 
 
@@ -168,7 +173,7 @@ UNITS: dict[str, Unit] = _units(
         ),
     ),
     ("x10E6/uL", UCUM_10E6_UL, ("x10^6/uL", "x10(6)/uL", "10E6/uL", "x10E6/µL", "x10*6/uL")),
-    ("x10E9/L", "10*9/L", ("x10^9/L", "10^9/L", "10*9/L", "10E9/L", "G/L")),
+    ("x10E9/L", "10*9/L", ("x10^9/L", "10^9/L", "10*9/L", "10E9/L")),
     ("x10E12/L", "10*12/L", ("x10^12/L", "10^12/L", "10*12/L", "10E12/L", "T/L")),
     ("/uL", "/uL", ("cells/uL", "/µL", "cells/µL", "/mcL", "cells/mcL")),
     ("/mm3", "/mm3", ("cells/mm3", "/cmm")),
