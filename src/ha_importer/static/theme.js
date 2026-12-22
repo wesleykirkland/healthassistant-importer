@@ -14,6 +14,7 @@
       var value = localStorage.getItem(KEY);
       return value === "light" || value === "dark" ? value : null;
     } catch (e) {
+      // Storage blocked (private mode, a policy): no saved choice, follow the system.
       return null;
     }
   }
@@ -33,8 +34,8 @@
 
   function apply() {
     var choice = saved();
-    if (choice) root.setAttribute("data-theme", choice);
-    else root.removeAttribute("data-theme");
+    if (choice) root.dataset.theme = choice;
+    else delete root.dataset.theme;
     var button = document.getElementById("theme-toggle");
     if (!button) return;
     var next = current() === "dark" ? "light" : "dark";

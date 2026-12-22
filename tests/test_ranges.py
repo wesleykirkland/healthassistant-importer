@@ -79,10 +79,12 @@ def test_text_that_spells_bounds() -> None:
     assert (read("<100").low, read("<100").high) == (None, 100.0)  # type: ignore[union-attr]
     assert (read("\u2265 60").low, read("\u2265 60").high) == (60.0, None)  # type: ignore[union-attr]
     above = read(">60 mL/min/1.73m^2", "mL/min/1.73m2")
-    assert above is not None and (above.low, above.high) == (60.0, None)  # one unit, two ways
+    assert above is not None
+    assert (above.low, above.high) == (60.0, None)  # one unit, two ways
     for text in ("negative", "CT neg", "< 10 mg/L", "8.7-2.6", "1-2 x"):
         found = read(text)
-        assert found is not None and not found.bounds, text
+        assert found is not None, text
+        assert not found.bounds, text
     # the body Health Assistant gets: bounds, not the text
     assert Printed(2.6, 8.7, "2.6-8.7", "mg/dL").body("u") == {
         "unit_id": "u",

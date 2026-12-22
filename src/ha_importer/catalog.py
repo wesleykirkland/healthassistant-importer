@@ -56,7 +56,7 @@ OUTCOMES = ("done", "already", "stale", "failed", "mismatch", "skipped")
 telemetry.redact.allow("change_kind", KINDS)
 telemetry.redact.allow("change_outcome", OUTCOMES)
 PAGE = 500
-_LOINC_SYSTEMS = ("loinc", "http://loinc.org")
+_LOINC_SYSTEMS = ("loinc", codes.LOINC)
 
 
 # ---- what Health Assistant has ------------------------------------------------------------
@@ -365,7 +365,8 @@ class _Planner:
             )
         )
         self.uncoded[row.id] = row
-        return replace(row, code=test.loinc or "", coding_system="loinc")
+        coded: Row = replace(row, code=test.loinc or "", coding_system="loinc")
+        return coded
 
     def _leave(self, row: Row) -> None:
         if row.id in self.unfit:
@@ -951,6 +952,7 @@ class _Applier:
         stale = self._stale(change, row)
         if stale:
             return stale
+        assert row is not None
         self._store(patch(self.ha, row.id, {"coding_system": "loinc", "code": change.code}))
         return Result(change, "done")
 

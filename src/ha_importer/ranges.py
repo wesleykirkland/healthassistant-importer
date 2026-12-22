@@ -135,20 +135,27 @@ def of(quantity: Any, ranges: Any) -> Printed | None:
     as them: ``text_bounds``). None when it has none, or bounds that contradict each
     other."""
     quantity = quantity if isinstance(quantity, dict) else {}
-    for entry in _list(ranges):
-        if not isinstance(entry, dict):
-            continue
-        low, high = _number(entry.get("low")), _number(entry.get("high"))
-        text = str(entry.get("text") or "").strip()
-        if low is None and high is None and not text:
-            continue
-        if low is not None and high is not None and low > high:
-            return None
-        unit = str(quantity.get("unit") or quantity.get("code") or "").strip()
-        if low is None and high is None:
-            low, high = text_bounds(text, unit) or (None, None)
-        return Printed(low, high, text, unit, unit_code(quantity), _sex(entry))
-    return None
+    entry = next((e for e in _list(ranges) if _has_range(e)), None)
+    return None if entry is None else _printed(entry, quantity)
+
+
+def _has_range(entry: Any) -> bool:
+    """A referenceRange entry with bounds or text."""
+    if not isinstance(entry, dict):
+        return False
+    bounds = (_number(entry.get("low")), _number(entry.get("high")))
+    return bounds != (None, None) or bool(str(entry.get("text") or "").strip())
+
+
+def _printed(entry: dict[str, Any], quantity: dict[str, Any]) -> Printed | None:
+    low, high = _number(entry.get("low")), _number(entry.get("high"))
+    if low is not None and high is not None and low > high:
+        return None
+    text = str(entry.get("text") or "").strip()
+    unit = str(quantity.get("unit") or quantity.get("code") or "").strip()
+    if low is None and high is None:
+        low, high = text_bounds(text, unit) or (None, None)
+    return Printed(low, high, text, unit, unit_code(quantity), _sex(entry))
 
 
 def of_resource(r: dict[str, Any]) -> Printed | None:
@@ -247,7 +254,7 @@ _KINDS = (
     (re.compile(r"^%$"), "PERCENTAGE"),
     (re.compile(r"mol/"), "MOLAR_CONCENTRATION"),
     (re.compile(r"^[munpk]?g/[dm]?L$"), "MASS_CONCENTRATION"),
-    (re.compile(r"^(10\*\d+)?/(u|m)?L$|^10\*\d+/mm3$"), "NUMBER_CONCENTRATION"),
+    (re.compile(r"^(10\*\d+)?/[um]?L$|^10\*\d+/mm3$"), "NUMBER_CONCENTRATION"),
     (re.compile(r"^(mm\[Hg\]|kPa)$"), "PRESSURE"),
     (re.compile(r"^(Cel|\[degF\])$"), "TEMPERATURE"),
     (re.compile(r"^([munf]?L|um3)$"), "VOLUME"),

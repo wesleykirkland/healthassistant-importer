@@ -206,11 +206,23 @@ def qualifier(term: Term) -> str:
     return specimen(term) or plain.get(term.system, "") or term.method
 
 
+def _without_bracket(display: str) -> str:
+    """A display name without its trailing bracketed part: "TSH [Units/volume]" is
+    "TSH". Not a regex: one ending in a long run of spaces would backtrack."""
+    body = display.removesuffix("\n")
+    if body.endswith("]"):
+        last = len(body) - 1
+        start = body.find("[", body.rfind("]", 0, last) + 1, last)
+        if start >= 0:
+            return body[:start].strip()
+    return display.strip()
+
+
 def short_forms(term: Term) -> list[str]:
     """Other names a lab prints for the test: the importer's own aliases for it, and
     LOINC's DisplayName without its bracketed property ("ALT", "TSH Qn")."""
     out = list(curated_aliases(term.code))
-    display = re.sub(r"\s*\[[^\]]*\]$", "", term.display).strip()
+    display = _without_bracket(term.display)
     if display and len(display) <= 40:
         out.append(display)
     return out

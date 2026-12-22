@@ -138,6 +138,15 @@ def cmd_read(args: argparse.Namespace) -> int:
     return status
 
 
+def _loinc_problem(table: str) -> str:
+    """Why LOINC's table cannot be used ("" when it can)."""
+    try:
+        loinc.require(table)
+    except loinc.LoincError as exc:
+        return str(exc)
+    return ""
+
+
 def cmd_serve(args: argparse.Namespace) -> int:
     import uvicorn
 
@@ -145,12 +154,11 @@ def cmd_serve(args: argparse.Namespace) -> int:
     from ha_importer.web import create_app
 
     settings = _settings(args)
-    try:
-        loinc.require(settings.loinc_table)
-    except loinc.LoincError as exc:
+    problem = _loinc_problem(settings.loinc_table)
+    if problem:
         # Before the port is bound: the app does not run without LOINC's table.
         logs.setup()
-        log.error("cannot start: %s", logs.Safe(str(exc)))
+        log.error("cannot start: %s", logs.Safe(problem))
         return 2
     print(f"healthassistant-importer {__version__} on http://{args.host}:{args.port}")
     # PHI-safe logs on stdout (uvicorn's included: log_config=None) and OTLP when set.
@@ -276,7 +284,7 @@ class _session:
 def _load_plan(path: Path) -> tuple[list[catalog.Change], dict]:
     try:
         return catalog.loads(tomllib.loads(path.read_text(encoding="utf-8")))
-    except (OSError, tomllib.TOMLDecodeError, ValueError, TypeError) as exc:
+    except (OSError, ValueError, TypeError) as exc:  # TOMLDecodeError is a ValueError
         raise ConfigError([f"{path}: not a plan this version wrote ({exc})"]) from exc
 
 

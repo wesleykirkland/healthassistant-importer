@@ -233,7 +233,9 @@ def build(source: str | Path, output: str | Path) -> Meta:
     os.close(fd)
     try:
         meta = _write(src, Path(tmp))
-        os.chmod(tmp, 0o644)  # read by the app, maybe as another user (a container's)
+        # Read by the app, maybe as another user (a container's). LOINC's public
+        # reference data, nothing private: readable by all on purpose.
+        os.chmod(tmp, 0o644)  # NOSONAR
         os.replace(tmp, out)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)

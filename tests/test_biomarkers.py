@@ -130,3 +130,20 @@ def test_merged_aliases_never_drop_one() -> None:
     ]
     assert rules.merged_aliases(["Sodium"], ["x"], "Sodium") == ["Sodium", "x"]
     assert rules.fold("  Sodium   Serum ") == "sodium serum"
+
+
+@pytest.mark.parametrize(
+    ("display", "short"),
+    [
+        ("TSH [Units/volume]", "TSH"),
+        ("TSH Qn", "TSH Qn"),
+        ("ALT [Enzymatic activity/volume]\n", "ALT"),
+        ("A [b [c]", "A"),  # the bracket holds everything after the last "]"
+        ("A [b] c]", "A [b] c]"),  # the brackets do not close at the end: kept
+        ("A [b", "A [b"),
+        ("[Units]", ""),
+        (" " * 20_000 + "x", "x"),  # no backtracking on a long run of spaces
+    ],
+)
+def test_a_display_name_loses_its_bracketed_property(display: str, short: str) -> None:
+    assert rules._without_bracket(display) == short

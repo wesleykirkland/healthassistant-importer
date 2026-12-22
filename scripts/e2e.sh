@@ -42,8 +42,10 @@ ENV
 
 # LOINC's table, made up (tests/loincdata.py), built by the importer's own command and
 # mounted into its container: serve does not start without one.
-uv run --frozen python tests/loincdata.py "$e2e/loinc.csv" >/dev/null
-uv run --frozen ha-importer loinc build "$e2e/loinc.csv" -o "$e2e/loinc.sqlite"
+# --no-sync here and below: the environment `mise bootstrap` made, as it is; uv
+# installs and builds nothing during the run.
+uv run --frozen --no-sync python tests/loincdata.py "$e2e/loinc.csv" >/dev/null
+uv run --frozen --no-sync ha-importer loinc build "$e2e/loinc.csv" -o "$e2e/loinc.sqlite"
 rm -f "$e2e/loinc.csv"
 
 if [[ -z "${HA_IMPORTER_IMAGE:-}" ]]; then
@@ -67,4 +69,4 @@ trap down EXIT
 
 "${compose[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
 "${compose[@]}" up -d --wait --wait-timeout 300
-E2E_ENV_FILE="$e2e/.env" HA_IMPORTER_LOINC="$e2e/loinc.sqlite" uv run --frozen pytest -p no:cacheprovider -o addopts= --no-cov "$e2e" -v "$@"
+E2E_ENV_FILE="$e2e/.env" HA_IMPORTER_LOINC="$e2e/loinc.sqlite" uv run --frozen --no-sync pytest -p no:cacheprovider -o addopts= --no-cov "$e2e" -v "$@"
