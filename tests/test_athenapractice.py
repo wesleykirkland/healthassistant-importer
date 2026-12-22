@@ -360,8 +360,8 @@ def test_ocr_passes_that_misread_a_panel_agree_on_it(settings: Settings, source:
         ("Lab results: Hemoglobin A1c", "Hemoglobin A1c", False),
     ]
     assert [(i.label, i.value) for i in _by(ex, "Lab reports")] == [
-        ("Lipid Panel", "1 results"),
-        ("Hemoglobin A1c", "1 results"),
+        ("Lipid Panel", "1 result"),
+        ("Hemoglobin A1c", "1 result"),
     ]
 
 

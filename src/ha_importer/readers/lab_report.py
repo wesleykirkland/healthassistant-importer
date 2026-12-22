@@ -108,9 +108,7 @@ def records(
         name = how.panels.get(n, "Results")
         rid = how.panel_id(n, name, members)
         report = panel_report(rid, name, how.when, members, how.conclusion)
-        entry = Item(
-            section="Lab reports", label=name, value=f"{len(members)} results", resource=report
-        )
+        entry = Item(section="Lab reports", label=name, value=_count(len(members)), resource=report)
         entry.issues += [how.note] if how.note else []
         items.append(entry)
     if how.held:
@@ -119,6 +117,10 @@ def records(
     if not results:
         skipped.append(Skipped("Results", "no results lines found in this report"))
     return items, skipped
+
+
+def _count(n: int) -> str:
+    return f"{n} result" if n == 1 else f"{n} results"
 
 
 def conclusion(reports: list[labs.Report]) -> tuple[list[str], str]:

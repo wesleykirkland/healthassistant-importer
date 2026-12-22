@@ -732,7 +732,7 @@
     {
       "section": "Lab reports",
       "label": "Hemoglobin A1c",
-      "value": "1 results",
+      "value": "1 result",
       "destination": "Lab report",
       "imported": true,
       "reason": "",
@@ -818,7 +818,7 @@
     {
       "section": "Lab reports",
       "label": "TSH",
-      "value": "1 results",
+      "value": "1 result",
       "destination": "Lab report",
       "imported": true,
       "reason": "",
