@@ -1,0 +1,147 @@
+{
+  "reader": "athenahealth patient portal test result",
+  "kind": "Lab report",
+  "title": "testosterone, total, serum",
+  "date": "2025-03-03",
+  "how_read": "text layer",
+  "patient": {
+    "name": "",
+    "birth_date": "",
+    "chart_number": ""
+  },
+  "rows": [
+    {
+      "section": "Lab results: testosterone, total, serum",
+      "label": "Testosterone, total",
+      "value": "512 ng/dL · range 264-916",
+      "destination": "Lab result (biomarker reading)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "Observation",
+        "id": "2cca2474a70612e9cf5defca0dffcf86111b581e",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "laboratory",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "Testosterone, total",
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "2986-8",
+              "display": "Testosterone, total"
+            }
+          ]
+        },
+        "effectiveDateTime": "2025-03-03",
+        "valueQuantity": {
+          "value": 512,
+          "unit": "ng/dL",
+          "system": "http://unitsofmeasure.org",
+          "code": "ng/dL"
+        },
+        "referenceRange": [
+          {
+            "low": {
+              "value": 264,
+              "unit": "ng/dL",
+              "system": "http://unitsofmeasure.org",
+              "code": "ng/dL"
+            },
+            "high": {
+              "value": 916,
+              "unit": "ng/dL",
+              "system": "http://unitsofmeasure.org",
+              "code": "ng/dL"
+            },
+            "text": "264-916"
+          }
+        ],
+        "note": [
+          {
+            "text": "This result is from an immunoassay and is made up for a test. A result near the low end of the range should be repeated on a morning sample."
+          }
+        ]
+      }
+    },
+    {
+      "section": "Lab reports",
+      "label": "testosterone, total, serum",
+      "value": "1 result",
+      "destination": "Lab report",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "DiagnosticReport",
+        "id": "e73d4af05372a0a69a341fd3b3b7b2b4b6b6db35",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
+                "code": "LAB",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "testosterone, total, serum"
+        },
+        "effectiveDateTime": "2025-03-03",
+        "result": [
+          {
+            "reference": "Observation/2cca2474a70612e9cf5defca0dffcf86111b581e",
+            "display": "Testosterone, total"
+          }
+        ]
+      }
+    },
+    {
+      "section": "Original document",
+      "label": "portal-single.pdf",
+      "value": "application/pdf, 1 KB",
+      "destination": "Document (file on the chart)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "DocumentReference",
+        "id": "b592a8b6b17b17eb261921aa733d6806cbfa5f36",
+        "status": "current",
+        "type": {
+          "text": "testosterone, total, serum"
+        },
+        "content": [
+          {
+            "attachment": {
+              "contentType": "application/pdf",
+              "data": "<1792 bytes, sha256 38868413f07cd5739eef81a0b699246b91384417dc50d2d8dcc7fb30dd65a37f>",
+              "title": "testosterone, total, serum"
+            }
+          }
+        ],
+        "date": "2025-03-03T00:00:00Z"
+      }
+    }
+  ],
+  "skipped": [
+    {
+      "section": "Ordered by",
+      "reason": "kept on the document",
+      "text": "Sam Okafor, DO"
+    }
+  ]
+}

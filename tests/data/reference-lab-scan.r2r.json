@@ -1,0 +1,532 @@
+{
+  "reader": "lab report (any layout)",
+  "kind": "Lab report",
+  "title": "",
+  "date": "2025-03-03",
+  "how_read": "OCR, 6 passes compared",
+  "patient": {
+    "name": "EXAMPLE, ROBIN T",
+    "birth_date": "1985-07-04",
+    "chart_number": "900001"
+  },
+  "rows": [
+    {
+      "section": "Lab results: Lab results",
+      "label": "Cholesterol, total",
+      "value": "212 mg/dL · high · range <200 mg/dL",
+      "destination": "Lab result (biomarker reading)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "Observation",
+        "id": "7ade4f9d05cc60b7557e753cd602201da6cd51f1",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "laboratory",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "Cholesterol, total",
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "2093-3",
+              "display": "Cholesterol, total"
+            }
+          ]
+        },
+        "effectiveDateTime": "2025-03-03T07:50:00-05:00",
+        "valueQuantity": {
+          "value": 212,
+          "unit": "mg/dL",
+          "system": "http://unitsofmeasure.org",
+          "code": "mg/dL"
+        },
+        "issued": "2025-03-03T07:50:00-05:00",
+        "interpretation": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                "code": "H",
+                "display": "High"
+              }
+            ]
+          }
+        ],
+        "referenceRange": [
+          {
+            "high": {
+              "value": 200,
+              "unit": "mg/dL",
+              "system": "http://unitsofmeasure.org",
+              "code": "mg/dL"
+            },
+            "text": "<200 mg/dL"
+          }
+        ]
+      }
+    },
+    {
+      "section": "Lab results: Lab results",
+      "label": "HDL cholesterol",
+      "value": "52 mg/dL · range > OR = 40 mg/dL",
+      "destination": "Lab result (biomarker reading)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "Observation",
+        "id": "6bb03974e03821a0751c99251267882f99fd21d6",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "laboratory",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "HDL cholesterol",
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "2085-9",
+              "display": "HDL cholesterol"
+            }
+          ]
+        },
+        "effectiveDateTime": "2025-03-03T07:50:00-05:00",
+        "valueQuantity": {
+          "value": 52,
+          "unit": "mg/dL",
+          "system": "http://unitsofmeasure.org",
+          "code": "mg/dL"
+        },
+        "issued": "2025-03-03T07:50:00-05:00",
+        "referenceRange": [
+          {
+            "low": {
+              "value": 40,
+              "unit": "mg/dL",
+              "system": "http://unitsofmeasure.org",
+              "code": "mg/dL"
+            },
+            "text": "> OR = 40 mg/dL"
+          }
+        ]
+      }
+    },
+    {
+      "section": "Lab results: Lab results",
+      "label": "Triglycerides",
+      "value": "98 mg/dL · range <150 mg/dL",
+      "destination": "Lab result (biomarker reading)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "Observation",
+        "id": "74054a7fd936d3e43425bb97331ad942ccb005b8",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "laboratory",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "Triglycerides",
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "2571-8",
+              "display": "Triglycerides"
+            }
+          ]
+        },
+        "effectiveDateTime": "2025-03-03T07:50:00-05:00",
+        "valueQuantity": {
+          "value": 98,
+          "unit": "mg/dL",
+          "system": "http://unitsofmeasure.org",
+          "code": "mg/dL"
+        },
+        "issued": "2025-03-03T07:50:00-05:00",
+        "referenceRange": [
+          {
+            "high": {
+              "value": 150,
+              "unit": "mg/dL",
+              "system": "http://unitsofmeasure.org",
+              "code": "mg/dL"
+            },
+            "text": "<150 mg/dL"
+          }
+        ]
+      }
+    },
+    {
+      "section": "Lab results: Lab results",
+      "label": "Glucose",
+      "value": "89 mg/dL · range 65-99 mg/dL",
+      "destination": "Lab result (biomarker reading)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "Observation",
+        "id": "935225fe8ad8361137ad3beb9093fd8182c57008",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "laboratory",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "Glucose",
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "2345-7",
+              "display": "Glucose"
+            }
+          ]
+        },
+        "effectiveDateTime": "2025-03-03T07:50:00-05:00",
+        "valueQuantity": {
+          "value": 89,
+          "unit": "mg/dL",
+          "system": "http://unitsofmeasure.org",
+          "code": "mg/dL"
+        },
+        "issued": "2025-03-03T07:50:00-05:00",
+        "referenceRange": [
+          {
+            "low": {
+              "value": 65,
+              "unit": "mg/dL",
+              "system": "http://unitsofmeasure.org",
+              "code": "mg/dL"
+            },
+            "high": {
+              "value": 99,
+              "unit": "mg/dL",
+              "system": "http://unitsofmeasure.org",
+              "code": "mg/dL"
+            },
+            "text": "65-99 mg/dL"
+          }
+        ]
+      }
+    },
+    {
+      "section": "Lab results: Lab results",
+      "label": "Sodium",
+      "value": "140 mmol/L · range 135-146 mmol/L",
+      "destination": "Lab result (biomarker reading)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "Observation",
+        "id": "78e04d03261668686f3002154f185c46e0e33c2b",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "laboratory",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "Sodium",
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "2951-2",
+              "display": "Sodium"
+            }
+          ]
+        },
+        "effectiveDateTime": "2025-03-03T07:50:00-05:00",
+        "valueQuantity": {
+          "value": 140,
+          "unit": "mmol/L",
+          "system": "http://unitsofmeasure.org",
+          "code": "mmol/L"
+        },
+        "issued": "2025-03-03T07:50:00-05:00",
+        "referenceRange": [
+          {
+            "low": {
+              "value": 135,
+              "unit": "mmol/L",
+              "system": "http://unitsofmeasure.org",
+              "code": "mmol/L"
+            },
+            "high": {
+              "value": 146,
+              "unit": "mmol/L",
+              "system": "http://unitsofmeasure.org",
+              "code": "mmol/L"
+            },
+            "text": "135-146 mmol/L"
+          }
+        ]
+      }
+    },
+    {
+      "section": "Lab results: Lab results",
+      "label": "TSH",
+      "value": "1.84 mIU/L · range 0.40-4.50 mIU/L",
+      "destination": "Lab result (biomarker reading)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "Observation",
+        "id": "6c3c4e2e1d58ef93db2554982ea6a0074ea1a0b1",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "laboratory",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "TSH",
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "3016-3",
+              "display": "TSH"
+            }
+          ]
+        },
+        "effectiveDateTime": "2025-03-03T07:50:00-05:00",
+        "valueQuantity": {
+          "value": 1.84,
+          "unit": "mIU/L",
+          "system": "http://unitsofmeasure.org",
+          "code": "m[IU]/L"
+        },
+        "issued": "2025-03-03T07:50:00-05:00",
+        "referenceRange": [
+          {
+            "low": {
+              "value": 0.4,
+              "unit": "mIU/L",
+              "system": "http://unitsofmeasure.org",
+              "code": "m[IU]/L"
+            },
+            "high": {
+              "value": 4.5,
+              "unit": "mIU/L",
+              "system": "http://unitsofmeasure.org",
+              "code": "m[IU]/L"
+            },
+            "text": "0.40-4.50 mIU/L"
+          }
+        ]
+      }
+    },
+    {
+      "section": "Lab results: Lab results",
+      "label": "Vitamin D, 25-hydroxy (D2+D3)",
+      "value": "24 ng/mL · low · range 30-100 ng/mL",
+      "destination": "Lab result (biomarker reading)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "Observation",
+        "id": "d8e63eb6bb425325ee56d8735be7f1a6ba96751e",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "laboratory",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "Vitamin D, 25-hydroxy (D2+D3)",
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "62292-8",
+              "display": "Vitamin D, 25-hydroxy (D2+D3)"
+            }
+          ]
+        },
+        "effectiveDateTime": "2025-03-03T07:50:00-05:00",
+        "valueQuantity": {
+          "value": 24,
+          "unit": "ng/mL",
+          "system": "http://unitsofmeasure.org",
+          "code": "ng/mL"
+        },
+        "issued": "2025-03-03T07:50:00-05:00",
+        "interpretation": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                "code": "L",
+                "display": "Low"
+              }
+            ]
+          }
+        ],
+        "referenceRange": [
+          {
+            "low": {
+              "value": 30,
+              "unit": "ng/mL",
+              "system": "http://unitsofmeasure.org",
+              "code": "ng/mL"
+            },
+            "high": {
+              "value": 100,
+              "unit": "ng/mL",
+              "system": "http://unitsofmeasure.org",
+              "code": "ng/mL"
+            },
+            "text": "30-100 ng/mL"
+          }
+        ]
+      }
+    },
+    {
+      "section": "Lab reports",
+      "label": "Lab results",
+      "value": "7 results",
+      "destination": "Lab report",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "DiagnosticReport",
+        "id": "8b8d225418ce925e65e0364eb7cc281c7098f0f0",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
+                "code": "LAB",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "Lab results"
+        },
+        "effectiveDateTime": "2025-03-03T07:50:00-05:00",
+        "result": [
+          {
+            "reference": "Observation/7ade4f9d05cc60b7557e753cd602201da6cd51f1",
+            "display": "Cholesterol, total"
+          },
+          {
+            "reference": "Observation/6bb03974e03821a0751c99251267882f99fd21d6",
+            "display": "HDL cholesterol"
+          },
+          {
+            "reference": "Observation/74054a7fd936d3e43425bb97331ad942ccb005b8",
+            "display": "Triglycerides"
+          },
+          {
+            "reference": "Observation/935225fe8ad8361137ad3beb9093fd8182c57008",
+            "display": "Glucose"
+          },
+          {
+            "reference": "Observation/78e04d03261668686f3002154f185c46e0e33c2b",
+            "display": "Sodium"
+          },
+          {
+            "reference": "Observation/6c3c4e2e1d58ef93db2554982ea6a0074ea1a0b1",
+            "display": "TSH"
+          },
+          {
+            "reference": "Observation/d8e63eb6bb425325ee56d8735be7f1a6ba96751e",
+            "display": "Vitamin D, 25-hydroxy (D2+D3)"
+          }
+        ],
+        "issued": "2025-03-03T07:50:00-05:00"
+      }
+    },
+    {
+      "section": "Original document",
+      "label": "reference-lab-scan.pdf",
+      "value": "application/pdf, 63 KB",
+      "destination": "Document (file on the chart)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "DocumentReference",
+        "id": "2c54f7e0219a1e34456e0bfcdc8a62d7f9afd858",
+        "status": "current",
+        "type": {
+          "text": "Lab report"
+        },
+        "content": [
+          {
+            "attachment": {
+              "contentType": "application/pdf",
+              "data": "<65287 bytes, sha256 a4b549919bdf83695a88e7567e0263040b213dac38a8806b79db2ebe0aef8f01>",
+              "title": "Lab report"
+            }
+          }
+        ],
+        "date": "2025-03-03T00:00:00Z"
+      }
+    }
+  ],
+  "skipped": [
+    {
+      "section": "Ordered by",
+      "reason": "kept on the document",
+      "text": "SAM OKAFOR DO"
+    }
+  ]
+}

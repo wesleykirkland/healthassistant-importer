@@ -1,0 +1,7 @@
+# The fixture documents (tests/data/make_pdfs.py) are binaries: Git LFS keeps them.
+# After cloning: `git lfs pull` (CI runs it after checkout).
+tests/data/*.pdf filter=lfs diff=lfs merge=lfs -text
+tests/data/*.png filter=lfs diff=lfs merge=lfs -text
+# What they read as (tests/test_r2r.py) is small text, reviewed in diffs: plain git,
+# never LFS. The last matching line wins, so keep this one below any broader LFS rule.
+tests/data/*.r2r.json !filter !diff !merge text eol=lf

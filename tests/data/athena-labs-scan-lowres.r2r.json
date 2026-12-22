@@ -1,0 +1,889 @@
+{
+  "reader": "athenaPractice chart document",
+  "kind": "Lab report",
+  "title": "Lipid Panel, Aic, CBC, TSH",
+  "date": "2025-03-04",
+  "how_read": "OCR, 6 passes compared",
+  "patient": {
+    "name": "Robin T Example",
+    "birth_date": "1985-07-04",
+    "chart_number": "900001"
+  },
+  "rows": [
+    {
+      "section": "Lab results: Lipid Panel",
+      "label": "Cholesterol, total",
+      "value": "212 mg/dL · high · range <200",
+      "destination": "Lab result (biomarker reading)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "Observation",
+        "id": "0c3b4a4aeea59bdbf5d388e4175da54a6974c47a",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "laboratory",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "Cholesterol, total",
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "2093-3",
+              "display": "Cholesterol, total"
+            }
+          ]
+        },
+        "effectiveDateTime": "2025-03-03T07:50:00-05:00",
+        "valueQuantity": {
+          "value": 212,
+          "unit": "mg/dL",
+          "system": "http://unitsofmeasure.org",
+          "code": "mg/dL"
+        },
+        "issued": "2025-03-03T07:50:00-05:00",
+        "interpretation": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                "code": "H",
+                "display": "High"
+              }
+            ]
+          }
+        ],
+        "referenceRange": [
+          {
+            "high": {
+              "value": 200,
+              "unit": "mg/dL",
+              "system": "http://unitsofmeasure.org",
+              "code": "mg/dL"
+            },
+            "text": "<200"
+          }
+        ],
+        "note": [
+          {
+            "text": "Fasting specimen."
+          }
+        ]
+      }
+    },
+    {
+      "section": "Lab results: Lipid Panel",
+      "label": "Triglycerides",
+      "value": "168 mg/dL · high · range <150",
+      "destination": "Lab result (biomarker reading)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "Observation",
+        "id": "9ff0347ebedb45b23f9de99280c8f1d9b4a75e3f",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "laboratory",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "Triglycerides",
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "2571-8",
+              "display": "Triglycerides"
+            }
+          ]
+        },
+        "effectiveDateTime": "2025-03-03T07:50:00-05:00",
+        "valueQuantity": {
+          "value": 168,
+          "unit": "mg/dL",
+          "system": "http://unitsofmeasure.org",
+          "code": "mg/dL"
+        },
+        "issued": "2025-03-03T07:50:00-05:00",
+        "interpretation": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                "code": "H",
+                "display": "High"
+              }
+            ]
+          }
+        ],
+        "referenceRange": [
+          {
+            "high": {
+              "value": 150,
+              "unit": "mg/dL",
+              "system": "http://unitsofmeasure.org",
+              "code": "mg/dL"
+            },
+            "text": "<150"
+          }
+        ],
+        "note": [
+          {
+            "text": "Fasting specimen."
+          }
+        ]
+      }
+    },
+    {
+      "section": "Lab results: Lipid Panel",
+      "label": "HDL cholesterol",
+      "value": "46 mg/dL · range >39",
+      "destination": "Lab result (biomarker reading)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "Observation",
+        "id": "00b615c5e0683787b562216a4b16a1992604ca68",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "laboratory",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "HDL cholesterol",
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "2085-9",
+              "display": "HDL cholesterol"
+            }
+          ]
+        },
+        "effectiveDateTime": "2025-03-03T07:50:00-05:00",
+        "valueQuantity": {
+          "value": 46,
+          "unit": "mg/dL",
+          "system": "http://unitsofmeasure.org",
+          "code": "mg/dL"
+        },
+        "issued": "2025-03-03T07:50:00-05:00",
+        "referenceRange": [
+          {
+            "low": {
+              "value": 39,
+              "unit": "mg/dL",
+              "system": "http://unitsofmeasure.org",
+              "code": "mg/dL"
+            },
+            "text": ">39"
+          }
+        ],
+        "note": [
+          {
+            "text": "Fasting specimen."
+          }
+        ]
+      }
+    },
+    {
+      "section": "Lab results: Lipid Panel",
+      "label": "LDL cholesterol (calculated)",
+      "value": "132 mg/dL · high · range <100",
+      "destination": "Lab result (biomarker reading)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "Observation",
+        "id": "d6912c1acc608905b662d9247808fe5d5b87352e",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "laboratory",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "LDL cholesterol (calculated)",
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "13457-7",
+              "display": "LDL cholesterol (calculated)"
+            }
+          ]
+        },
+        "effectiveDateTime": "2025-03-03T07:50:00-05:00",
+        "valueQuantity": {
+          "value": 132,
+          "unit": "mg/dL",
+          "system": "http://unitsofmeasure.org",
+          "code": "mg/dL"
+        },
+        "issued": "2025-03-03T07:50:00-05:00",
+        "interpretation": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                "code": "H",
+                "display": "High"
+              }
+            ]
+          }
+        ],
+        "referenceRange": [
+          {
+            "high": {
+              "value": 100,
+              "unit": "mg/dL",
+              "system": "http://unitsofmeasure.org",
+              "code": "mg/dL"
+            },
+            "text": "<100"
+          }
+        ],
+        "note": [
+          {
+            "text": "Fasting specimen."
+          }
+        ]
+      }
+    },
+    {
+      "section": "Lab results: Hemoglobin A1c",
+      "label": "Hemoglobin A1c",
+      "value": "7.2 % · high · range 4.0-5.6",
+      "destination": "Lab result (biomarker reading)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "Observation",
+        "id": "77fbd64d6f7a70a0c064055b0a0e99c6442bebd1",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "laboratory",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "Hemoglobin A1c",
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "4548-4",
+              "display": "Hemoglobin A1c"
+            }
+          ]
+        },
+        "effectiveDateTime": "2025-03-03T07:50:00-05:00",
+        "valueQuantity": {
+          "value": 7.2,
+          "unit": "%",
+          "system": "http://unitsofmeasure.org",
+          "code": "%"
+        },
+        "issued": "2025-03-03T07:50:00-05:00",
+        "interpretation": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                "code": "H",
+                "display": "High"
+              }
+            ]
+          }
+        ],
+        "referenceRange": [
+          {
+            "low": {
+              "value": 4.0,
+              "unit": "%",
+              "system": "http://unitsofmeasure.org",
+              "code": "%"
+            },
+            "high": {
+              "value": 5.6,
+              "unit": "%",
+              "system": "http://unitsofmeasure.org",
+              "code": "%"
+            },
+            "text": "4.0-5.6"
+          }
+        ],
+        "note": [
+          {
+            "text": "Fasting specimen."
+          }
+        ]
+      }
+    },
+    {
+      "section": "Lab results: CBC",
+      "label": "WBC",
+      "value": "6.8 K/uL · range 4.0-10.5",
+      "destination": "Lab result (biomarker reading)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "Observation",
+        "id": "283c6d5a31e9671f163e57bbdfc1d88410e33733",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "laboratory",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "WBC",
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "6690-2",
+              "display": "WBC"
+            }
+          ]
+        },
+        "effectiveDateTime": "2025-03-03T07:50:00-05:00",
+        "valueQuantity": {
+          "value": 6.8,
+          "unit": "K/uL",
+          "system": "http://unitsofmeasure.org",
+          "code": "10*3/uL"
+        },
+        "issued": "2025-03-03T07:50:00-05:00",
+        "referenceRange": [
+          {
+            "low": {
+              "value": 4.0,
+              "unit": "K/uL",
+              "system": "http://unitsofmeasure.org",
+              "code": "10*3/uL"
+            },
+            "high": {
+              "value": 10.5,
+              "unit": "K/uL",
+              "system": "http://unitsofmeasure.org",
+              "code": "10*3/uL"
+            },
+            "text": "4.0-10.5"
+          }
+        ],
+        "note": [
+          {
+            "text": "Fasting specimen."
+          }
+        ]
+      }
+    },
+    {
+      "section": "Lab results: CBC",
+      "label": "Hemoglobin",
+      "value": "14.6 g/dL · range 13.0-17.0",
+      "destination": "Lab result (biomarker reading)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "Observation",
+        "id": "5e07f8bdcafa63094e43011feae15d4a4e48862d",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "laboratory",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "Hemoglobin",
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "718-7",
+              "display": "Hemoglobin"
+            }
+          ]
+        },
+        "effectiveDateTime": "2025-03-03T07:50:00-05:00",
+        "valueQuantity": {
+          "value": 14.6,
+          "unit": "g/dL",
+          "system": "http://unitsofmeasure.org",
+          "code": "g/dL"
+        },
+        "issued": "2025-03-03T07:50:00-05:00",
+        "referenceRange": [
+          {
+            "low": {
+              "value": 13.0,
+              "unit": "g/dL",
+              "system": "http://unitsofmeasure.org",
+              "code": "g/dL"
+            },
+            "high": {
+              "value": 17.0,
+              "unit": "g/dL",
+              "system": "http://unitsofmeasure.org",
+              "code": "g/dL"
+            },
+            "text": "13.0-17.0"
+          }
+        ],
+        "note": [
+          {
+            "text": "Fasting specimen."
+          }
+        ]
+      }
+    },
+    {
+      "section": "Lab results: CBC",
+      "label": "Hematocrit",
+      "value": "43.9 % · range 39.0-50.0",
+      "destination": "Lab result (biomarker reading)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "Observation",
+        "id": "099b013bc045e89d60ec0cae1e80f51b27b54b78",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "laboratory",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "Hematocrit",
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "4544-3",
+              "display": "Hematocrit"
+            }
+          ]
+        },
+        "effectiveDateTime": "2025-03-03T07:50:00-05:00",
+        "valueQuantity": {
+          "value": 43.9,
+          "unit": "%",
+          "system": "http://unitsofmeasure.org",
+          "code": "%"
+        },
+        "issued": "2025-03-03T07:50:00-05:00",
+        "referenceRange": [
+          {
+            "low": {
+              "value": 39.0,
+              "unit": "%",
+              "system": "http://unitsofmeasure.org",
+              "code": "%"
+            },
+            "high": {
+              "value": 50.0,
+              "unit": "%",
+              "system": "http://unitsofmeasure.org",
+              "code": "%"
+            },
+            "text": "39.0-50.0"
+          }
+        ],
+        "note": [
+          {
+            "text": "Fasting specimen."
+          }
+        ]
+      }
+    },
+    {
+      "section": "Lab results: CBC",
+      "label": "Platelets",
+      "value": "251 K/uL · range 150-400",
+      "destination": "Lab result (biomarker reading)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "Observation",
+        "id": "dda9cc4dc0a95fa47455a8362f003917e3d29feb",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "laboratory",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "Platelets",
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "777-3",
+              "display": "Platelets"
+            }
+          ]
+        },
+        "effectiveDateTime": "2025-03-03T07:50:00-05:00",
+        "valueQuantity": {
+          "value": 251,
+          "unit": "K/uL",
+          "system": "http://unitsofmeasure.org",
+          "code": "10*3/uL"
+        },
+        "issued": "2025-03-03T07:50:00-05:00",
+        "referenceRange": [
+          {
+            "low": {
+              "value": 150,
+              "unit": "K/uL",
+              "system": "http://unitsofmeasure.org",
+              "code": "10*3/uL"
+            },
+            "high": {
+              "value": 400,
+              "unit": "K/uL",
+              "system": "http://unitsofmeasure.org",
+              "code": "10*3/uL"
+            },
+            "text": "150-400"
+          }
+        ],
+        "note": [
+          {
+            "text": "Fasting specimen."
+          }
+        ]
+      }
+    },
+    {
+      "section": "Lab results: TSH",
+      "label": "TSH",
+      "value": "2.140 uIU/mL · range 0.450-4.500",
+      "destination": "Lab result (biomarker reading)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "Observation",
+        "id": "05b912393ed703ed464cd2fb3a61ad2a2de7dd60",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "laboratory",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "TSH",
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "3016-3",
+              "display": "TSH"
+            }
+          ]
+        },
+        "effectiveDateTime": "2025-03-03T07:50:00-05:00",
+        "valueQuantity": {
+          "value": 2.14,
+          "unit": "uIU/mL",
+          "system": "http://unitsofmeasure.org",
+          "code": "u[IU]/mL"
+        },
+        "issued": "2025-03-03T07:50:00-05:00",
+        "referenceRange": [
+          {
+            "low": {
+              "value": 0.45,
+              "unit": "uIU/mL",
+              "system": "http://unitsofmeasure.org",
+              "code": "u[IU]/mL"
+            },
+            "high": {
+              "value": 4.5,
+              "unit": "uIU/mL",
+              "system": "http://unitsofmeasure.org",
+              "code": "u[IU]/mL"
+            },
+            "text": "0.450-4.500"
+          }
+        ],
+        "note": [
+          {
+            "text": "Fasting specimen."
+          }
+        ]
+      }
+    },
+    {
+      "section": "Lab reports",
+      "label": "Lipid Panel",
+      "value": "4 results",
+      "destination": "Lab report",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "DiagnosticReport",
+        "id": "dd9b2ec44b79ee36e7328a0dd3351c018ff349f8",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
+                "code": "LAB",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "Lipid Panel"
+        },
+        "effectiveDateTime": "2025-03-03T07:50:00-05:00",
+        "result": [
+          {
+            "reference": "Observation/0c3b4a4aeea59bdbf5d388e4175da54a6974c47a",
+            "display": "Cholesterol, total"
+          },
+          {
+            "reference": "Observation/9ff0347ebedb45b23f9de99280c8f1d9b4a75e3f",
+            "display": "Triglycerides"
+          },
+          {
+            "reference": "Observation/00b615c5e0683787b562216a4b16a1992604ca68",
+            "display": "HDL cholesterol"
+          },
+          {
+            "reference": "Observation/d6912c1acc608905b662d9247808fe5d5b87352e",
+            "display": "LDL cholesterol (calculated)"
+          }
+        ],
+        "issued": "2025-03-03T07:50:00-05:00",
+        "conclusion": "Fasting specimen.; Performed at Example Regional Lab"
+      }
+    },
+    {
+      "section": "Lab reports",
+      "label": "Hemoglobin A1c",
+      "value": "1 result",
+      "destination": "Lab report",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "DiagnosticReport",
+        "id": "7443938a40cf90a785cf2315bc119e3dc0295acb",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
+                "code": "LAB",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "Hemoglobin A1c"
+        },
+        "effectiveDateTime": "2025-03-03T07:50:00-05:00",
+        "result": [
+          {
+            "reference": "Observation/77fbd64d6f7a70a0c064055b0a0e99c6442bebd1",
+            "display": "Hemoglobin A1c"
+          }
+        ],
+        "issued": "2025-03-03T07:50:00-05:00",
+        "conclusion": "Fasting specimen.; Performed at Example Regional Lab"
+      }
+    },
+    {
+      "section": "Lab reports",
+      "label": "CBC",
+      "value": "4 results",
+      "destination": "Lab report",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "DiagnosticReport",
+        "id": "65bec3b93daa782fac2ac3125ba93c3b231d5381",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
+                "code": "LAB",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "CBC"
+        },
+        "effectiveDateTime": "2025-03-03T07:50:00-05:00",
+        "result": [
+          {
+            "reference": "Observation/283c6d5a31e9671f163e57bbdfc1d88410e33733",
+            "display": "WBC"
+          },
+          {
+            "reference": "Observation/5e07f8bdcafa63094e43011feae15d4a4e48862d",
+            "display": "Hemoglobin"
+          },
+          {
+            "reference": "Observation/099b013bc045e89d60ec0cae1e80f51b27b54b78",
+            "display": "Hematocrit"
+          },
+          {
+            "reference": "Observation/dda9cc4dc0a95fa47455a8362f003917e3d29feb",
+            "display": "Platelets"
+          }
+        ],
+        "issued": "2025-03-03T07:50:00-05:00",
+        "conclusion": "Fasting specimen.; Performed at Example Regional Lab"
+      }
+    },
+    {
+      "section": "Lab reports",
+      "label": "TSH",
+      "value": "1 result",
+      "destination": "Lab report",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "DiagnosticReport",
+        "id": "1c86239000f703e203c2bc2030060b98f0884df4",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
+                "code": "LAB",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "TSH"
+        },
+        "effectiveDateTime": "2025-03-03T07:50:00-05:00",
+        "result": [
+          {
+            "reference": "Observation/05b912393ed703ed464cd2fb3a61ad2a2de7dd60",
+            "display": "TSH"
+          }
+        ],
+        "issued": "2025-03-03T07:50:00-05:00",
+        "conclusion": "Fasting specimen.; Performed at Example Regional Lab"
+      }
+    },
+    {
+      "section": "Original document",
+      "label": "athena-labs-scan-lowres.pdf",
+      "value": "application/pdf, 47 KB",
+      "destination": "Document (file on the chart)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "DocumentReference",
+        "id": "47f62ef53fe3da23e1877dfb58f8bc971294cad6",
+        "status": "current",
+        "type": {
+          "text": "Lab Report: Lipid Panel, Aic, CBC, TSH"
+        },
+        "content": [
+          {
+            "attachment": {
+              "contentType": "application/pdf",
+              "data": "<48869 bytes, sha256 88895bea5c552f8a4b1f1b659b175c54180c8676f2b03750c0dd7f34639c2299>",
+              "title": "Lab Report: Lipid Panel, Aic, CBC, TSH"
+            }
+          }
+        ],
+        "date": "2025-03-04T00:00:00Z",
+        "author": [
+          {
+            "display": "Sam Okafor DO"
+          }
+        ]
+      }
+    }
+  ],
+  "skipped": []
+}

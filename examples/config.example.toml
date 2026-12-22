@@ -1,0 +1,45 @@
+# healthassistant-importer config. Copy it to
+# ~/.config/healthassistant-importer/config.toml (or point --config /
+# HA_IMPORTER_CONFIG at it). Every key is optional.
+#
+# Every key but [[source]] can come from an environment variable instead, which wins
+# over the file. With Docker Compose (examples/compose.yml) they are all set there,
+# so this file only needs your sources and the other keys can go.
+
+# Health Assistant's address. HA_URL overrides it.
+ha_url = "https://health.example.org"
+
+# Only when ha_url is Health Assistant's backend container itself (not its proxy):
+# the host name its APP_URL names, sent as the Host header. HA_HOST overrides it.
+# ha_host = "health.example.org"
+
+# Where the documents' times were written; a printed "8:15 AM" means this zone.
+# HA_IMPORTER_TIMEZONE overrides it. Default: UTC.
+timezone = "America/New_York"
+
+# Host names the web app answers to. Add a name only if you reach the app by it
+# (in a container behind your own proxy, say). HA_IMPORTER_ALLOWED_HOSTS
+# (comma-separated) overrides it.
+# allowed_hosts = ["127.0.0.1", "localhost"]
+
+# Largest file accepted, in MB. HA_IMPORTER_MAX_UPLOAD_MB overrides it.
+# max_upload_mb = 50
+
+# LOINC's table, required: the SQLite file `ha-importer loinc build Loinc_<version>.zip`
+# writes from the zip downloaded from loinc.org (free, with an account). Unset: the
+# path below, where the build writes by default. HA_IMPORTER_LOINC overrides it; the
+# image's compose file sets it to the volume its loinc-build service writes, so leave
+# this out there.
+# loinc_table = "~/.local/share/healthassistant-importer/loinc.sqlite"
+
+# The providers documents come from: picked on the upload page. A source's id
+# namespaces every record id, so importing the same document again updates the same
+# rows: never change an id once you have imported under it. Its name is the facility
+# the visits are put at. Without any [[source]], there is one: "Uploaded documents".
+[[source]]
+id = "example-endo"
+name = "Example Endocrinology"
+
+[[source]]
+id = "example-lab"
+name = "Example Regional Lab"

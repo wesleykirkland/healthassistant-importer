@@ -1,0 +1,47 @@
+{
+  "reader": "file only",
+  "kind": "Document",
+  "title": "Example Family Medicine",
+  "date": "",
+  "how_read": "OCR",
+  "patient": {
+    "name": "",
+    "birth_date": "",
+    "chart_number": ""
+  },
+  "rows": [
+    {
+      "section": "Original document",
+      "label": "letter-photo.png",
+      "value": "image/png, 33 KB",
+      "destination": "Document (file on the chart)",
+      "imported": true,
+      "reason": "",
+      "issues": [
+        {
+          "level": "info",
+          "message": "no reader knows this layout: only the file is kept (Health Assistant can read it if you tick that below)"
+        }
+      ],
+      "resource": {
+        "resourceType": "DocumentReference",
+        "id": "c5fb9e3d1ba914b28a7bcb57f2cf0ac8063cd1ff",
+        "status": "current",
+        "type": {
+          "text": "Example Family Medicine"
+        },
+        "content": [
+          {
+            "attachment": {
+              "contentType": "image/png",
+              "data": "<34790 bytes, sha256 4f3cb8c1c5d23128300f0e505fe0133d0482e089700023b85f1fe8905dd19efa>",
+              "title": "letter-photo.png"
+            }
+          }
+        ],
+        "date": "2025-03-10T00:00:00Z"
+      }
+    }
+  ],
+  "skipped": []
+}

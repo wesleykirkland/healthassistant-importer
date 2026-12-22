@@ -1,0 +1,6 @@
+# The importer's config in the end-to-end stack: the sources only. Every other
+# setting comes from compose.yml's environment, as in examples/compose.yml.
+
+[[source]]
+id = "example-endo"
+name = "Example Endocrinology"

@@ -1,0 +1,470 @@
+{
+  "reader": "athenahealth patient portal test result",
+  "kind": "Lab report",
+  "title": "CBC w/ auto diff",
+  "date": "2025-03-03",
+  "how_read": "OCR, 6 passes compared",
+  "patient": {
+    "name": "",
+    "birth_date": "",
+    "chart_number": ""
+  },
+  "rows": [
+    {
+      "section": "Lab results: CBC w/ auto diff",
+      "label": "WBC",
+      "value": "6.4 K/uL · range 3.8-11.0",
+      "destination": "Lab result (biomarker reading)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "Observation",
+        "id": "3ec0da92061cf6129feaa2b5d0b2e10e6ca3d965",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "laboratory",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "WBC",
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "6690-2",
+              "display": "WBC"
+            }
+          ]
+        },
+        "effectiveDateTime": "2025-03-03",
+        "valueQuantity": {
+          "value": 6.4,
+          "unit": "K/uL",
+          "system": "http://unitsofmeasure.org",
+          "code": "10*3/uL"
+        },
+        "referenceRange": [
+          {
+            "low": {
+              "value": 3.8,
+              "unit": "K/uL",
+              "system": "http://unitsofmeasure.org",
+              "code": "10*3/uL"
+            },
+            "high": {
+              "value": 11.0,
+              "unit": "K/uL",
+              "system": "http://unitsofmeasure.org",
+              "code": "10*3/uL"
+            },
+            "text": "3.8-11.0"
+          }
+        ]
+      }
+    },
+    {
+      "section": "Lab results: CBC w/ auto diff",
+      "label": "Neutrophils (%)",
+      "value": "58.0 % · range 43.9-78.2",
+      "destination": "Lab result (biomarker reading)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "Observation",
+        "id": "05feb74a9400638a51dc8933c8290213d2bab9f2",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "laboratory",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "Neutrophils (%)",
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "770-8",
+              "display": "Neutrophils (%)"
+            }
+          ]
+        },
+        "effectiveDateTime": "2025-03-03",
+        "valueQuantity": {
+          "value": 58.0,
+          "unit": "%",
+          "system": "http://unitsofmeasure.org",
+          "code": "%"
+        },
+        "referenceRange": [
+          {
+            "low": {
+              "value": 43.9,
+              "unit": "%",
+              "system": "http://unitsofmeasure.org",
+              "code": "%"
+            },
+            "high": {
+              "value": 78.2,
+              "unit": "%",
+              "system": "http://unitsofmeasure.org",
+              "code": "%"
+            },
+            "text": "43.9-78.2"
+          }
+        ]
+      }
+    },
+    {
+      "section": "Lab results: CBC w/ auto diff",
+      "label": "Lymphocytes (absolute)",
+      "value": "5.2 K/uL · high · range 0.4-4.8",
+      "destination": "Lab result (biomarker reading)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "Observation",
+        "id": "37d2038a4408a814a9f3897e619dcfc0d058c91f",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "laboratory",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "Lymphocytes (absolute)",
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "731-0",
+              "display": "Lymphocytes (absolute)"
+            }
+          ]
+        },
+        "effectiveDateTime": "2025-03-03",
+        "valueQuantity": {
+          "value": 5.2,
+          "unit": "K/uL",
+          "system": "http://unitsofmeasure.org",
+          "code": "10*3/uL"
+        },
+        "interpretation": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                "code": "H",
+                "display": "High"
+              }
+            ]
+          }
+        ],
+        "referenceRange": [
+          {
+            "low": {
+              "value": 0.4,
+              "unit": "K/uL",
+              "system": "http://unitsofmeasure.org",
+              "code": "10*3/uL"
+            },
+            "high": {
+              "value": 4.8,
+              "unit": "K/uL",
+              "system": "http://unitsofmeasure.org",
+              "code": "10*3/uL"
+            },
+            "text": "0.4-4.8"
+          }
+        ]
+      }
+    },
+    {
+      "section": "Lab results: CBC w/ auto diff",
+      "label": "Hemoglobin",
+      "value": "14.8 g/dL · range 13.5-17.1",
+      "destination": "Lab result (biomarker reading)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "Observation",
+        "id": "b22ccd193fc6a1027c56e35094aa9479e552f4e1",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "laboratory",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "Hemoglobin",
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "718-7",
+              "display": "Hemoglobin"
+            }
+          ]
+        },
+        "effectiveDateTime": "2025-03-03",
+        "valueQuantity": {
+          "value": 14.8,
+          "unit": "g/dL",
+          "system": "http://unitsofmeasure.org",
+          "code": "g/dL"
+        },
+        "referenceRange": [
+          {
+            "low": {
+              "value": 13.5,
+              "unit": "g/dL",
+              "system": "http://unitsofmeasure.org",
+              "code": "g/dL"
+            },
+            "high": {
+              "value": 17.1,
+              "unit": "g/dL",
+              "system": "http://unitsofmeasure.org",
+              "code": "g/dL"
+            },
+            "text": "13.5-17.1"
+          }
+        ]
+      }
+    },
+    {
+      "section": "Lab results: CBC w/ auto diff",
+      "label": "Platelets",
+      "value": "128 K/uL · low · range 140-400",
+      "destination": "Lab result (biomarker reading)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "Observation",
+        "id": "63610e4612472ff2ec8cf44259e898f4f4e29e81",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "laboratory",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "Platelets",
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "777-3",
+              "display": "Platelets"
+            }
+          ]
+        },
+        "effectiveDateTime": "2025-03-03",
+        "valueQuantity": {
+          "value": 128,
+          "unit": "K/uL",
+          "system": "http://unitsofmeasure.org",
+          "code": "10*3/uL"
+        },
+        "interpretation": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                "code": "L",
+                "display": "Low"
+              }
+            ]
+          }
+        ],
+        "referenceRange": [
+          {
+            "low": {
+              "value": 140,
+              "unit": "K/uL",
+              "system": "http://unitsofmeasure.org",
+              "code": "10*3/uL"
+            },
+            "high": {
+              "value": 400,
+              "unit": "K/uL",
+              "system": "http://unitsofmeasure.org",
+              "code": "10*3/uL"
+            },
+            "text": "140-400"
+          }
+        ]
+      }
+    },
+    {
+      "section": "Lab results: CBC w/ auto diff",
+      "label": "Basophils (absolute)",
+      "value": "0.0 · range 0.0-0.2",
+      "destination": "Lab result (biomarker reading)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "Observation",
+        "id": "c0f59217abd256c73b2bbc16837b9742af795da5",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "laboratory",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "Basophils (absolute)",
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "704-7",
+              "display": "Basophils (absolute)"
+            }
+          ]
+        },
+        "effectiveDateTime": "2025-03-03",
+        "valueQuantity": {
+          "value": 0.0
+        },
+        "referenceRange": [
+          {
+            "low": {
+              "value": 0.0
+            },
+            "high": {
+              "value": 0.2
+            },
+            "text": "0.0-0.2"
+          }
+        ]
+      }
+    },
+    {
+      "section": "Lab reports",
+      "label": "CBC w/ auto diff",
+      "value": "6 results",
+      "destination": "Lab report",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "DiagnosticReport",
+        "id": "a77b36af108d55c1ff2590bbb0d2ed5c2e5fe8ad",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
+                "code": "LAB",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "CBC w/ auto diff"
+        },
+        "effectiveDateTime": "2025-03-03",
+        "result": [
+          {
+            "reference": "Observation/3ec0da92061cf6129feaa2b5d0b2e10e6ca3d965",
+            "display": "WBC"
+          },
+          {
+            "reference": "Observation/05feb74a9400638a51dc8933c8290213d2bab9f2",
+            "display": "Neutrophils (%)"
+          },
+          {
+            "reference": "Observation/37d2038a4408a814a9f3897e619dcfc0d058c91f",
+            "display": "Lymphocytes (absolute)"
+          },
+          {
+            "reference": "Observation/b22ccd193fc6a1027c56e35094aa9479e552f4e1",
+            "display": "Hemoglobin"
+          },
+          {
+            "reference": "Observation/63610e4612472ff2ec8cf44259e898f4f4e29e81",
+            "display": "Platelets"
+          },
+          {
+            "reference": "Observation/c0f59217abd256c73b2bbc16837b9742af795da5",
+            "display": "Basophils (absolute)"
+          }
+        ]
+      }
+    },
+    {
+      "section": "Original document",
+      "label": "portal-cbc-scan.pdf",
+      "value": "application/pdf, 73 KB",
+      "destination": "Document (file on the chart)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "DocumentReference",
+        "id": "4463e152b95fb37b2a1873d2aa55453a7f976d3d",
+        "status": "current",
+        "type": {
+          "text": "CBC w/ auto diff"
+        },
+        "content": [
+          {
+            "attachment": {
+              "contentType": "application/pdf",
+              "data": "<75563 bytes, sha256 3132f5207fcf06ceb2be6242821a4bdb72e13e9f9bc0484070eb626dcb75b470>",
+              "title": "CBC w/ auto diff"
+            }
+          }
+        ],
+        "date": "2025-03-03T00:00:00Z"
+      }
+    }
+  ],
+  "skipped": [
+    {
+      "section": "Ordered by",
+      "reason": "kept on the document",
+      "text": "Sam Okafor, DO"
+    }
+  ]
+}

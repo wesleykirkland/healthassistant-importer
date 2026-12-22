@@ -1,0 +1,94 @@
+# healthassistant-importer with Docker Compose: a quick start next to a Health
+# Assistant you already run. In an empty folder:
+#
+#   curl -fsSLO https://raw.githubusercontent.com/wesleykirkland/healthassistant-importer/main/examples/compose.yml
+#   curl -fsSL https://raw.githubusercontent.com/wesleykirkland/healthassistant-importer/main/examples/config.example.toml -o config.toml
+#   $EDITOR compose.yml                       # HA_URL, timezone, ... (environment: below)
+#   $EDITOR config.toml                       # your sources; drop the other keys
+#   mkdir loinc && cp ~/Downloads/Loinc_2.83.zip loinc/   # from loinc.org (free account)
+#   docker compose run --rm loinc-build       # once, and again for a new LOINC release
+#   docker compose up -d                      # http://127.0.0.1:8765
+#
+# Sign in with a Health Assistant account that has the Manager role and no MFA (see
+# README.md). Nothing is stored: the importer keeps no state but LOINC's table.
+name: ha-importer
+
+x-image: &image ghcr.io/wesleykirkland/healthassistant-importer:latest  # or pin X.Y / X.Y.Z
+
+# The app needs no privileges and writes only scratch files (OCR) under /tmp.
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: ["/tmp"]
+
+services:
+  importer:
+    image: *image
+    <<: *hardening
+    restart: unless-stopped
+    # The settings. Each wins over the same key in config.toml, which then needs only
+    # your [[source]] tables. An empty value leaves the file's key (or the default).
+    environment:
+      # Health Assistant's address.
+      HA_URL: https://health.example.org
+      # Only when HA_URL is Health Assistant's backend container (http://backend:8000,
+      # below): the host name its APP_URL names, sent as the Host header.
+      HA_HOST: ""
+      # Where the documents' times were written; a printed "8:15 AM" means this zone.
+      HA_IMPORTER_TIMEZONE: America/New_York
+      # Host names the app answers to, comma-separated: add the name your proxy uses.
+      HA_IMPORTER_ALLOWED_HOSTS: 127.0.0.1,localhost
+      # Largest file accepted, in MB.
+      HA_IMPORTER_MAX_UPLOAD_MB: "50"
+      # Fixed by this file: the config mount and the table loinc-build writes.
+      HA_IMPORTER_CONFIG: /config/config.toml
+      HA_IMPORTER_LOINC: /loinc-table/loinc.sqlite
+      # Telemetry is off unless an endpoint is named (README.md, Telemetry):
+      # OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+    volumes:
+      - type: bind
+        source: ./config.toml
+        target: /config/config.toml
+        read_only: true
+        bind:
+          create_host_path: false   # a missing config.toml is an error, not a new folder
+      - loinc-table:/loinc-table:ro
+    # Published on this machine only: the app has no login of its own until you sign
+    # in to Health Assistant through it. Behind your own reverse proxy, put the proxy
+    # on this network instead, and add its host name to HA_IMPORTER_ALLOWED_HOSTS.
+    ports:
+      - "127.0.0.1:8765:8765"
+    # Health Assistant in a compose project on this same host: join its network and
+    # talk to its backend directly (HA_URL: http://backend:8000, and HA_HOST: the
+    # host name its APP_URL names). Otherwise HA_URL is its public address.
+    # networks: [default, health-assistant]
+
+  # One-shot: builds LOINC's table from the newest ./loinc/Loinc_*.zip into the
+  # loinc-table volume. Root only so it can write the fresh volume; it has no
+  # capabilities and the app itself runs as the image's unprivileged user.
+  loinc-build:
+    image: *image
+    <<: *hardening
+    profiles: [setup]
+    user: "0:0"
+    volumes:
+      - ./loinc:/loinc:ro
+      - loinc-table:/loinc-table
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        zip=$$(ls /loinc/Loinc_*.zip 2>/dev/null | sort -V | tail -n 1)
+        if [ -z "$$zip" ]; then
+          echo "No ./loinc/Loinc_<version>.zip: download the LOINC Table File (CSV) from loinc.org and put it there." >&2
+          exit 1
+        fi
+        exec ha-importer loinc build "$$zip" -o /loinc-table/loinc.sqlite
+
+volumes:
+  loinc-table:
+
+# networks:
+#   health-assistant:
+#     external: true
+#     name: health-assistant_default   # `docker network ls` shows its real name

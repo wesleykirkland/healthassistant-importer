@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% block title %}Check before importing{% endblock %}
+{% block main %}
+<section class="intro">
+  <h1>{% if batch.done %}Imported{% else %}Check before importing{% endif %}</h1>
+  <p>Chart: <strong>{{ batch.chart.name }}</strong>{% if batch.chart.birth_date %} (born {{ batch.chart.birth_date }}){% endif %} · Provider: <strong>{{ batch.source.name }}</strong></p>
+  {% if not batch.done %}
+  <p class="muted">Ticked records are imported. A record with a problem stays out until it is fixed; for a lab value, type the number exactly as the document prints it.</p>
+  {% else %}
+  <p><a href="/">Read more documents</a></p>
+  {% endif %}
+  {% if batch.existing and not batch.done %}
+  {% for w in batch.existing.warnings %}<p class="warn">{{ w }}</p>{% endfor %}
+  {% endif %}
+</section>
+
+<form method="post" action="/review/{{ batch.id }}">
+{% for upload, plan in items %}
+{% set i = loop.index0 %}
+<section class="card doc">
+  <header class="doc-head">
+    <h2>{{ upload.filename }}</h2>
+    {% if upload.extraction %}
+    <p class="muted">{{ upload.extraction.kind }}{% if upload.extraction.title %}: {{ upload.extraction.title }}{% endif %}{% if upload.extraction.date %} · {{ upload.extraction.date }}{% endif %} · read by <em>{{ upload.extraction.reader }}</em> ({{ upload.extraction.how_read }})</p>
+    {% if upload.extraction.patient.name or upload.extraction.patient.birth_date %}
+    <p class="muted">On the document: {{ upload.extraction.patient.name }}{% if upload.extraction.patient.birth_date %}, born {{ upload.extraction.patient.birth_date }}{% endif %}{% if upload.extraction.patient.chart_number %}, chart #{{ upload.extraction.patient.chart_number }}{% endif %}</p>
+    {% endif %}
+    {% endif %}
+  </header>
+
+  {% if upload.error %}
+  <p class="problem">Could not read it: {{ upload.error }}</p>
+  {% else %}
+
+  {% if upload.outcome %}
+  <div class="{{ 'done' if upload.outcome.ok else 'problem' }}">
+    <p><strong>{{ 'Imported' if upload.outcome.ok else 'Import failed' }}</strong>: {{ upload.outcome.created }} created, {{ upload.outcome.updated }} updated in the bundle import{% if upload.outcome.errors %}; {{ upload.outcome.errors|length }} errors{% endif %}.</p>
+    {% for p in upload.outcome.prepared %}<p class="small">Biomarkers: {{ p }}</p>{% endfor %}
+    {% for e in upload.outcome.errors %}<p class="small">{{ e }}</p>{% endfor %}
+    {% for w in upload.outcome.warnings %}<p class="small warn">Health Assistant: {{ w }}</p>{% endfor %}
+    {% if upload.outcome.log %}
+    <details><summary>Import log</summary><pre>{% for line in upload.outcome.log %}{{ line }}
+{% endfor %}</pre></details>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% if plan.patient_mismatch %}
+  <div class="problem">
+    <p><strong>Different person?</strong> {{ plan.patient_mismatch }}</p>
+    {% if not batch.done %}
+    <label class="inline"><input type="checkbox" name="confirm_chart:{{ i }}" {% if upload.chart_confirmed %}checked{% endif %}> It is the right chart; import it there anyway</label>
+    {% endif %}
+  </div>
+  {% endif %}
+  {% for w in plan.warnings %}<p class="warn">{{ w }}</p>{% endfor %}
+  {% for problem in upload.problems %}<p class="problem">{{ problem }}</p>{% endfor %}
+
+  {% if upload.extraction.file_only and not batch.done %}
+  <label class="inline"><input type="checkbox" name="read_documents:{{ i }}" {% if upload.read_documents %}checked{% endif %}> Let Health Assistant read this file (its OCR and AI extraction; you review the results there)</label>
+  {% endif %}
+
+  {% if plan.already_imported or plan.duplicates %}
+  <p class="small already-count">Already in Health Assistant:
+    {%- if plan.already_imported %} {{ plan.already_imported }} imported before (will be updated){% endif %}
+    {%- if plan.already_imported and plan.duplicates %};{% endif %}
+    {%- if plan.duplicates %} {{ plan.duplicates|length }} possible duplicate{{ '' if plan.duplicates|length == 1 else 's' }} from elsewhere, unticked unless you tick {{ 'it' if plan.duplicates|length == 1 else 'them' }}{% endif %}.</p>
+  {% endif %}
+  {% if plan.unlinked %}
+  <p class="small already-count">{{ plan.unlinked|length }} reading{{ '' if plan.unlinked|length == 1 else 's' }} Health Assistant would keep with no biomarker (shown on no chart or trend), unticked unless you tick {{ 'it' if plan.unlinked|length == 1 else 'them' }}.</p>
+  {% endif %}
+  <table class="rows">
+    <thead><tr><th></th><th>Found in</th><th>What</th><th>Value as read</th><th>In Health Assistant</th></tr></thead>
+    <tbody>
+    {% for row in plan.rows %}
+    {% set item = row.item %}
+    <tr class="{{ 'go' if row.imported else 'stay' }}{% if item.blocked or row.errors %} blocked{% endif %}">
+      <td>
+        {% if not batch.done and row.choosable %}
+        <input type="checkbox" name="include" value="{{ i }}:{{ item.key }}" aria-label="Import {{ item.label }}" {% if item.key not in upload.excluded %}checked{% endif %}>
+        {% endif %}
+      </td>
+      <td class="muted">{{ item.section }}</td>
+      <td>{{ item.label }}</td>
+      <td>
+        {{ item.value }}
+        {% if item.correctable and item.blocked and not batch.done %}
+        <div class="fix"><input type="text" name="value:{{ i }}:{{ item.key }}" inputmode="decimal" placeholder="value on the document" aria-label="Correct value for {{ item.label }}"></div>
+        {% endif %}
+        {% if item.source %}<div class="src" title="the text it was read from">{{ item.source }}</div>{% endif %}
+        {% for issue in item.issues %}<div class="issue {{ issue.level }}">{{ issue.message }}</div>{% endfor %}
+        {% for error in row.errors %}<div class="issue error">{{ error }}</div>{% endfor %}
+      </td>
+      <td>
+        {% if row.imported %}{{ row.destination }}{% else %}<span class="muted">not imported: {{ row.reason }}</span>{% endif %}
+        {% if row.already %}<div class="already {{ 'dup' if row.duplicate else 'ours' }}">{{ row.already }}</div>{% endif %}
+        {% if row.biomarker %}<div class="biomarker{{ ' none' if row.unlinked else '' }}">{{ row.biomarker }}{% if row.biomarker_id and settings.ha_web %} <a href="{{ settings.ha_web }}/biomarkers/details/{{ row.biomarker_id|urlencode }}" target="_blank" rel="noopener noreferrer">open in Health Assistant</a>{% endif %}</div>{% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+
+  {% if upload.extraction.skipped %}
+  <h3>In the document, not imported as records</h3>
+  <ul class="skipped">
+    {% for s in upload.extraction.skipped %}
+    <li><strong>{{ s.section }}</strong>: {{ s.reason }}{% if s.text %} <span class="muted">({{ s.text }})</span>{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  <p class="muted small">{{ plan.to_import|length }} of {{ plan.rows|length }} records {{ 'were' if batch.done else 'will be' }} sent.</p>
+  {% endif %}
+</section>
+{% endfor %}
+
+{% if not batch.done %}
+<div class="actions">
+  <button type="submit" name="action" value="update" class="secondary">Apply changes</button>
+  <button type="submit" name="action" value="import">Import ticked records into {{ batch.chart.name }}'s chart</button>
+</div>
+{% endif %}
+</form>
+{% endblock %}
