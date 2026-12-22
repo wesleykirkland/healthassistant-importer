@@ -1,0 +1,917 @@
+{
+  "reader": "athenaPractice chart document",
+  "kind": "Office Visit",
+  "title": "Type 2 diabetes follow-up",
+  "date": "2025-03-04",
+  "how_read": "text layer",
+  "patient": {
+    "name": "Robin T Example",
+    "birth_date": "1985-07-04",
+    "chart_number": "900001"
+  },
+  "rows": [
+    {
+      "section": "Provider",
+      "label": "Facility",
+      "value": "Example Family Medicine",
+      "destination": "Facility (on the visit)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "Organization",
+        "id": "af3a1bb312bf8430055d0f513e3a27c4c54c7766",
+        "name": "Example Family Medicine",
+        "alias": [
+          "North Clinic"
+        ]
+      }
+    },
+    {
+      "section": "Provider",
+      "label": "Clinician",
+      "value": "Sam Okafor DO",
+      "destination": "Doctor (on the visit)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "Practitioner",
+        "id": "75a2823700dcf62490e2a85a12070ebc1cc090f9",
+        "name": [
+          {
+            "text": "Sam Okafor",
+            "family": "Okafor",
+            "given": [
+              "Sam"
+            ],
+            "suffix": [
+              "DO"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "section": "Visit",
+      "label": "Office Visit: Type 2 diabetes follow-up",
+      "value": "2025-03-04 · Sam Okafor DO · Example Family Medicine",
+      "destination": "Visit",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "Encounter",
+        "id": "26aab586ae1aee87c8efbabe660943afa849531d",
+        "status": "finished",
+        "class": {
+          "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode",
+          "code": "AMB",
+          "display": "ambulatory"
+        },
+        "type": [
+          {
+            "text": "Office Visit"
+          }
+        ],
+        "period": {
+          "start": "2025-03-04"
+        },
+        "serviceProvider": {
+          "reference": "Organization/af3a1bb312bf8430055d0f513e3a27c4c54c7766",
+          "display": "Example Family Medicine"
+        },
+        "participant": [
+          {
+            "individual": {
+              "reference": "Practitioner/75a2823700dcf62490e2a85a12070ebc1cc090f9",
+              "display": "Sam Okafor DO"
+            }
+          }
+        ],
+        "reasonCode": [
+          {
+            "text": "Type 2 diabetes follow-up"
+          }
+        ],
+        "length": {
+          "value": 20,
+          "unit": "min",
+          "system": "http://unitsofmeasure.org",
+          "code": "min"
+        }
+      }
+    },
+    {
+      "section": "Assessment",
+      "label": "Diagnosis",
+      "value": "Type 2 diabetes mellitus without complications (E11.9)",
+      "destination": "Condition (clinical event)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "Condition",
+        "id": "0924e6aa0baa6303db73ed45847423637133f186",
+        "clinicalStatus": {
+          "text": "Active",
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active",
+              "display": "Active"
+            }
+          ]
+        },
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                "code": "encounter-diagnosis",
+                "display": "Encounter Diagnosis"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "Type 2 diabetes mellitus without complications",
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/icd-10-cm",
+              "code": "E11.9",
+              "display": "Type 2 diabetes mellitus without complications"
+            }
+          ]
+        },
+        "onsetDateTime": "2025-03-04",
+        "encounter": {
+          "reference": "Encounter/26aab586ae1aee87c8efbabe660943afa849531d"
+        }
+      }
+    },
+    {
+      "section": "Assessment",
+      "label": "Diagnosis",
+      "value": "Hyperlipidemia, unspecified (E78.5)",
+      "destination": "Condition (clinical event)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "Condition",
+        "id": "f098910e2a54e1c0122b3074fd3d5ac9ac7dfe17",
+        "clinicalStatus": {
+          "text": "Active",
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active",
+              "display": "Active"
+            }
+          ]
+        },
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                "code": "encounter-diagnosis",
+                "display": "Encounter Diagnosis"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "Hyperlipidemia, unspecified",
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/icd-10-cm",
+              "code": "E78.5",
+              "display": "Hyperlipidemia, unspecified"
+            }
+          ]
+        },
+        "onsetDateTime": "2025-03-04",
+        "encounter": {
+          "reference": "Encounter/26aab586ae1aee87c8efbabe660943afa849531d"
+        }
+      }
+    },
+    {
+      "section": "Past medical history",
+      "label": "Condition",
+      "value": "Type 2 diabetes mellitus",
+      "destination": "Condition (clinical event)",
+      "imported": true,
+      "reason": "",
+      "issues": [
+        {
+          "level": "info",
+          "message": "no onset date on the document"
+        }
+      ],
+      "resource": {
+        "resourceType": "Condition",
+        "id": "2c570c5fa8a80ca3bb131e9894993a186688384a",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                "code": "problem-list-item",
+                "display": "Problem List Item"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "Type 2 diabetes mellitus"
+        }
+      }
+    },
+    {
+      "section": "Past medical history",
+      "label": "Condition",
+      "value": "Hyperlipidemia",
+      "destination": "Condition (clinical event)",
+      "imported": true,
+      "reason": "",
+      "issues": [
+        {
+          "level": "info",
+          "message": "no onset date on the document"
+        }
+      ],
+      "resource": {
+        "resourceType": "Condition",
+        "id": "13db0380283a88f07aea4a9f90e09fda7bfd10c4",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                "code": "problem-list-item",
+                "display": "Problem List Item"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "Hyperlipidemia"
+        }
+      }
+    },
+    {
+      "section": "Past surgical history",
+      "label": "Past surgery",
+      "value": "Tonsillectomy",
+      "destination": "Clinical event: Procedure",
+      "imported": true,
+      "reason": "",
+      "issues": [
+        {
+          "level": "info",
+          "message": "no date on the document: the event has none"
+        }
+      ],
+      "resource": {
+        "resourceType": "Procedure",
+        "id": "1b011c055aeeea0bc6ec207890dbff3155713c4f",
+        "status": "completed",
+        "code": {
+          "text": "Tonsillectomy"
+        }
+      }
+    },
+    {
+      "section": "Past surgical history",
+      "label": "Past surgery",
+      "value": "Knee arthroscopy",
+      "destination": "Clinical event: Procedure",
+      "imported": true,
+      "reason": "",
+      "issues": [
+        {
+          "level": "info",
+          "message": "no date on the document: the event has none"
+        }
+      ],
+      "resource": {
+        "resourceType": "Procedure",
+        "id": "308ef4bb5ee1c441b41d4ee6e30e086a7170100a",
+        "status": "completed",
+        "code": {
+          "text": "Knee arthroscopy"
+        }
+      }
+    },
+    {
+      "section": "Family history",
+      "label": "Father",
+      "value": "Type 2 diabetes, Coronary artery disease",
+      "destination": "Clinical event: Family history",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "FamilyMemberHistory",
+        "id": "f0bb1b3bea1dc1179323a1081386331ba1e4e72e",
+        "status": "completed",
+        "relationship": {
+          "text": "Father",
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+              "code": "FTH",
+              "display": "father"
+            }
+          ]
+        },
+        "date": "2025-03-04",
+        "condition": [
+          {
+            "code": {
+              "text": "Type 2 diabetes"
+            }
+          },
+          {
+            "code": {
+              "text": "Coronary artery disease"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "section": "Family history",
+      "label": "Sister",
+      "value": "Asthma",
+      "destination": "Clinical event: Family history",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "FamilyMemberHistory",
+        "id": "f87dd3bac5a604ed350601baf47638ea047f224b",
+        "status": "completed",
+        "relationship": {
+          "text": "Sister",
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+              "code": "SIS",
+              "display": "sister"
+            }
+          ]
+        },
+        "date": "2025-03-04",
+        "condition": [
+          {
+            "code": {
+              "text": "Asthma"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "section": "Social history",
+      "label": "Smoking status",
+      "value": "Ex-smoker",
+      "destination": "Social history (reading)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "Observation",
+        "id": "077f43b5c4f034fb350c2e693955347d653c0713",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "social-history",
+                "display": "Social History"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "Tobacco smoking status",
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "72166-2",
+              "display": "Tobacco smoking status"
+            }
+          ]
+        },
+        "effectiveDateTime": "2025-03-04",
+        "valueCodeableConcept": {
+          "text": "Ex-smoker",
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "8517006",
+              "display": "Ex-smoker"
+            }
+          ]
+        },
+        "encounter": {
+          "reference": "Encounter/26aab586ae1aee87c8efbabe660943afa849531d"
+        }
+      }
+    },
+    {
+      "section": "Vital signs",
+      "label": "Body height",
+      "value": "66 in",
+      "destination": "Vital sign (biomarker reading)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "Observation",
+        "id": "1e65d7d9b15652341702aa1438e65de77f7baa78",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "vital-signs",
+                "display": "Vital Signs"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "Body height",
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "8302-2",
+              "display": "Body height"
+            }
+          ]
+        },
+        "effectiveDateTime": "2025-03-04",
+        "valueQuantity": {
+          "value": 66,
+          "unit": "in",
+          "system": "http://unitsofmeasure.org",
+          "code": "[in_i]"
+        },
+        "encounter": {
+          "reference": "Encounter/26aab586ae1aee87c8efbabe660943afa849531d"
+        }
+      }
+    },
+    {
+      "section": "Vital signs",
+      "label": "Body weight",
+      "value": "182 lb",
+      "destination": "Vital sign (biomarker reading)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "Observation",
+        "id": "ab293b60c632d3237ea4f24f24593b7e39cb71df",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "vital-signs",
+                "display": "Vital Signs"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "Body weight",
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "29463-7",
+              "display": "Body weight"
+            }
+          ]
+        },
+        "effectiveDateTime": "2025-03-04",
+        "valueQuantity": {
+          "value": 182,
+          "unit": "lb",
+          "system": "http://unitsofmeasure.org",
+          "code": "[lb_av]"
+        },
+        "encounter": {
+          "reference": "Encounter/26aab586ae1aee87c8efbabe660943afa849531d"
+        }
+      }
+    },
+    {
+      "section": "Vital signs",
+      "label": "Body mass index",
+      "value": "29.4 kg/m2",
+      "destination": "Vital sign (biomarker reading)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "Observation",
+        "id": "0b6e5fd0fae69474b5507fdb13f5f71a47742e4e",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "vital-signs",
+                "display": "Vital Signs"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "Body mass index",
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "39156-5",
+              "display": "Body mass index"
+            }
+          ]
+        },
+        "effectiveDateTime": "2025-03-04",
+        "valueQuantity": {
+          "value": 29.4,
+          "unit": "kg/m2",
+          "system": "http://unitsofmeasure.org",
+          "code": "kg/m2"
+        },
+        "encounter": {
+          "reference": "Encounter/26aab586ae1aee87c8efbabe660943afa849531d"
+        }
+      }
+    },
+    {
+      "section": "Vital signs",
+      "label": "Heart rate",
+      "value": "78 /min",
+      "destination": "Vital sign (biomarker reading)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "Observation",
+        "id": "f9c08e6a3e837181de58b148cda42052bed4f947",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "vital-signs",
+                "display": "Vital Signs"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "Heart rate",
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "8867-4",
+              "display": "Heart rate"
+            }
+          ]
+        },
+        "effectiveDateTime": "2025-03-04",
+        "valueQuantity": {
+          "value": 78,
+          "unit": "/min",
+          "system": "http://unitsofmeasure.org",
+          "code": "/min"
+        },
+        "encounter": {
+          "reference": "Encounter/26aab586ae1aee87c8efbabe660943afa849531d"
+        }
+      }
+    },
+    {
+      "section": "Vital signs",
+      "label": "Body temperature",
+      "value": "98.2 degF",
+      "destination": "Vital sign (biomarker reading)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "Observation",
+        "id": "94f022afccbbe68a8c0f8a450ca10abf59288146",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "vital-signs",
+                "display": "Vital Signs"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "Body temperature",
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "8310-5",
+              "display": "Body temperature"
+            }
+          ]
+        },
+        "effectiveDateTime": "2025-03-04",
+        "valueQuantity": {
+          "value": 98.2,
+          "unit": "degF",
+          "system": "http://unitsofmeasure.org",
+          "code": "[degF]"
+        },
+        "encounter": {
+          "reference": "Encounter/26aab586ae1aee87c8efbabe660943afa849531d"
+        }
+      }
+    },
+    {
+      "section": "Vital signs",
+      "label": "Blood pressure",
+      "value": "128/82 mmHg (BP Sitting, left arm)",
+      "destination": "Vital sign (biomarker reading)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "Observation",
+        "id": "aa9804fed7031fd4db1b816573948193898abcdc",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "vital-signs",
+                "display": "Vital Signs"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "Blood pressure panel",
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "85354-9",
+              "display": "Blood pressure panel"
+            }
+          ]
+        },
+        "effectiveDateTime": "2025-03-04",
+        "component": [
+          {
+            "code": {
+              "text": "Systolic blood pressure",
+              "coding": [
+                {
+                  "system": "http://loinc.org",
+                  "code": "8480-6",
+                  "display": "Systolic blood pressure"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": 128,
+              "unit": "mmHg",
+              "system": "http://unitsofmeasure.org",
+              "code": "mm[Hg]"
+            }
+          },
+          {
+            "code": {
+              "text": "Diastolic blood pressure",
+              "coding": [
+                {
+                  "system": "http://loinc.org",
+                  "code": "8462-4",
+                  "display": "Diastolic blood pressure"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": 82,
+              "unit": "mmHg",
+              "system": "http://unitsofmeasure.org",
+              "code": "mm[Hg]"
+            }
+          }
+        ],
+        "encounter": {
+          "reference": "Encounter/26aab586ae1aee87c8efbabe660943afa849531d"
+        },
+        "bodySite": {
+          "text": "left arm"
+        }
+      }
+    },
+    {
+      "section": "Allergies",
+      "label": "Allergy",
+      "value": "Penicillin",
+      "destination": "Allergy",
+      "imported": true,
+      "reason": "",
+      "issues": [
+        {
+          "level": "warning",
+          "message": "allergy lines vary by practice: check the name"
+        }
+      ],
+      "resource": {
+        "resourceType": "AllergyIntolerance",
+        "id": "3dd2083c6c0131a495e6beb7119fb5853ed84edd",
+        "code": {
+          "text": "Penicillin"
+        },
+        "recordedDate": "2025-03-04"
+      }
+    },
+    {
+      "section": "Active medications",
+      "label": "metformin 500 mg tablet (metformin)",
+      "value": "1 tablet by mouth twice a day",
+      "destination": "Medication",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "MedicationStatement",
+        "id": "f110fc1eb8e0563660aa80790c79b531fc5aacfa",
+        "status": "active",
+        "medicationCodeableConcept": {
+          "text": "metformin 500 mg tablet (metformin)"
+        },
+        "dateAsserted": "2025-03-04",
+        "dosage": [
+          {
+            "text": "1 tablet by mouth twice a day"
+          }
+        ],
+        "context": {
+          "reference": "Encounter/26aab586ae1aee87c8efbabe660943afa849531d"
+        }
+      }
+    },
+    {
+      "section": "Active medications",
+      "label": "atorvastatin 20 mg tablet (atorvastatin)",
+      "value": "1 tablet by mouth at bedtime",
+      "destination": "Medication",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "MedicationStatement",
+        "id": "2075e1f6ae0813e6f419d608a402a0a6ce6964f4",
+        "status": "active",
+        "medicationCodeableConcept": {
+          "text": "atorvastatin 20 mg tablet (atorvastatin)"
+        },
+        "dateAsserted": "2025-03-04",
+        "dosage": [
+          {
+            "text": "1 tablet by mouth at bedtime"
+          }
+        ],
+        "context": {
+          "reference": "Encounter/26aab586ae1aee87c8efbabe660943afa849531d"
+        }
+      }
+    },
+    {
+      "section": "Note",
+      "label": "Full text",
+      "value": "1297 characters, kept on the visit's notes",
+      "destination": "Visit note (added to the visit's notes)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "DocumentReference",
+        "id": "8250da8b209ad0608302e46883ada004c7670237",
+        "status": "current",
+        "type": {
+          "text": "Office Visit: Type 2 diabetes follow-up (note)"
+        },
+        "content": [
+          {
+            "attachment": {
+              "contentType": "text/plain",
+              "data": "<1297 bytes, sha256 c052f240382e52bf4a8cf35681c2ceb71c1de8c15018ffda929a5d5479ba363b>",
+              "title": "Office Visit: Type 2 diabetes follow-up (note)"
+            }
+          }
+        ],
+        "date": "2025-03-04T10:40:00-05:00",
+        "author": [
+          {
+            "display": "Sam Okafor DO"
+          }
+        ],
+        "context": {
+          "encounter": [
+            {
+              "reference": "Encounter/26aab586ae1aee87c8efbabe660943afa849531d"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "section": "Original document",
+      "label": "athena-visit.pdf",
+      "value": "application/pdf, 4 KB",
+      "destination": "Document (file on the chart)",
+      "imported": true,
+      "reason": "",
+      "issues": [],
+      "resource": {
+        "resourceType": "DocumentReference",
+        "id": "887e59ad250f1c17236217460def5cff2516f6cf",
+        "status": "current",
+        "type": {
+          "text": "Office Visit: Type 2 diabetes follow-up"
+        },
+        "content": [
+          {
+            "attachment": {
+              "contentType": "application/pdf",
+              "data": "<4300 bytes, sha256 4aa235a95fe3825585ac8644bbcf69ccda2a0377da75c8c2f553b6b3e788fd2d>",
+              "title": "Office Visit: Type 2 diabetes follow-up"
+            }
+          }
+        ],
+        "date": "2025-03-04T00:00:00Z",
+        "author": [
+          {
+            "display": "Sam Okafor DO"
+          }
+        ],
+        "context": {
+          "encounter": [
+            {
+              "reference": "Encounter/26aab586ae1aee87c8efbabe660943afa849531d"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "skipped": [
+    {
+      "section": "Social history",
+      "reason": "kept in the visit note",
+      "text": "Walks 30 minutes most days"
+    },
+    {
+      "section": "History of present illness",
+      "reason": "kept in the full text of the note",
+      "text": ""
+    },
+    {
+      "section": "Review of systems",
+      "reason": "kept in the full text of the note",
+      "text": ""
+    },
+    {
+      "section": "Physical exam",
+      "reason": "kept in the full text of the note",
+      "text": ""
+    },
+    {
+      "section": "Assessment and plan",
+      "reason": "diagnoses are records; the plan is in the note",
+      "text": ""
+    },
+    {
+      "section": "Medication changes",
+      "reason": "the same medications as the active list; the change log stays in the note",
+      "text": ""
+    }
+  ]
+}

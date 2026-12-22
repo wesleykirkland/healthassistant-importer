@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block main %}
+<section class="card narrow">
+  <h1>Sign in to Health Assistant</h1>
+  {% if not settings.ha_url %}
+  <p class="problem">Health Assistant's address is not set: put <code>ha_url</code> in the config file, or set <code>HA_URL</code>.</p>
+  {% else %}
+  <p class="muted">{{ settings.ha_url }}</p>
+  {% endif %}
+  {% if error %}<p class="problem" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" action="/login" class="stack">
+    <label>Email <input type="email" name="email" value="{{ email or '' }}" autocomplete="username" required autofocus></label>
+    <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
+    <button type="submit">Sign in</button>
+  </form>
+  <p class="muted small">Use a Manager account without MFA: Health Assistant's import accepts no API token.</p>
+</section>
+{% endblock %}

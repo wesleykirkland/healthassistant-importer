@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block main %}
+<section class="card narrow">
+  <h1>Read documents</h1>
+  {% if error %}<p class="problem" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" action="/read" enctype="multipart/form-data" class="stack">
+    <label>Chart (who the documents are about)
+      <select name="chart_id" required>
+        <option value="">Pick a chart…</option>
+        {% for c in charts %}
+        <option value="{{ c.id }}">{{ c.name }}{% if c.birth_date %} · born {{ c.birth_date }}{% endif %}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Provider (where the documents come from)
+      <select name="source_id" required>
+        {% for s in settings.sources %}
+        <option value="{{ s.id }}">{{ s.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Documents (PDF, PNG, JPEG or FHIR JSON)
+      <input type="file" name="files" accept=".pdf,.png,.jpg,.jpeg,.json,application/pdf,image/png,image/jpeg,application/json,application/fhir+json" multiple required>
+    </label>
+    <button type="submit">Read them</button>
+  </form>
+  <p class="muted small">Nothing is sent to Health Assistant yet: the next page shows what was read, where each record would go, and what would not be imported.</p>
+</section>
+{% endblock %}

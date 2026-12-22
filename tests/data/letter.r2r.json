@@ -1,0 +1,47 @@
+{
+  "reader": "file only",
+  "kind": "Document",
+  "title": "Example Family Medicine",
+  "date": "",
+  "how_read": "text layer",
+  "patient": {
+    "name": "",
+    "birth_date": "",
+    "chart_number": ""
+  },
+  "rows": [
+    {
+      "section": "Original document",
+      "label": "letter.pdf",
+      "value": "application/pdf, 1 KB",
+      "destination": "Document (file on the chart)",
+      "imported": true,
+      "reason": "",
+      "issues": [
+        {
+          "level": "info",
+          "message": "no reader knows this layout: only the file is kept (Health Assistant can read it if you tick that below)"
+        }
+      ],
+      "resource": {
+        "resourceType": "DocumentReference",
+        "id": "6446c72b188aff608166223c91ec8389e2883567",
+        "status": "current",
+        "type": {
+          "text": "Example Family Medicine"
+        },
+        "content": [
+          {
+            "attachment": {
+              "contentType": "application/pdf",
+              "data": "<1012 bytes, sha256 cb9c3f58628b7d15b046b61590e4712ce80660aac63ea6cb66da522d9f9d5a7e>",
+              "title": "letter.pdf"
+            }
+          }
+        ],
+        "date": "2025-03-10T00:00:00Z"
+      }
+    }
+  ],
+  "skipped": []
+}

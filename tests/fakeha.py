@@ -1,0 +1,152 @@
+"""A fake Health Assistant for httpx.MockTransport: just enough of its API for the
+sign-in, the patient list and what phr_sync's import and follow-up steps call."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+import httpx
+
+PATIENT_ID = "6f1c2a4e-8b3d-4c5e-9f7a-1b2c3d4e5f60"
+EMAIL = "manager@example.test"
+PASSWORD = "correct horse"
+
+
+class FakeHA:
+    def __init__(self) -> None:
+        self.patients: list[Any] = [
+            {"id": PATIENT_ID, "name": "Jane Q Sample", "birth_date": "1990-01-02T00:00:00"},
+            {
+                "id": "other",
+                "name": {"given": ["Sam"], "family": "Example"},
+                "birth_date": "1985-05-05",
+            },
+        ]
+        self.patients_as_items = False
+        self.patients_status = 200
+        self.import_mode = "ok"  # ok | reject | partial | http500
+        self.events_status = 200
+        self.imports: list[dict] = []
+        self.events: dict[str, dict] = {}
+        self.exams: list[dict] = []
+        self.doctors: list[dict] = []
+        self.orgs: list[dict] = []
+        self.documents: list[dict] = []
+        self.uploads: list[bytes] = []
+        self.requests: list[httpx.Request] = []
+        self.unreachable = False
+
+    def transport(self) -> httpx.MockTransport:
+        return httpx.MockTransport(self.handle)
+
+    def handle(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        if self.unreachable:
+            raise httpx.ConnectError("connection refused", request=request)
+        path = request.url.path
+        if path == "/api/v1/auth/login":
+            return self._login(request)
+        if request.headers.get("authorization") != "Bearer tok-1":
+            return httpx.Response(401, json={"detail": "not signed in"})
+        if path == "/api/v1/patients":
+            return self._patients(request)
+        if path == "/api/v1/import/fhir":
+            return self._import(request)
+        if path.startswith("/api/v1/clinical-events"):
+            return self._events(request)
+        if path.startswith("/api/v1/examinations"):
+            return self._exams(request)
+        if path in ("/api/v1/doctors", "/api/v1/organizations"):
+            table = self.doctors if path.endswith("doctors") else self.orgs
+            if request.method == "GET":
+                return httpx.Response(200, json=table)
+            row = {"id": f"{path.rsplit('/', 1)[1]}-{len(table)}", **json.loads(request.content)}
+            table.append(row)
+            return httpx.Response(201, json=row)
+        if path == "/api/v1/documents":
+            if request.method == "GET":
+                return httpx.Response(200, json=self.documents)
+            self.uploads.append(request.content)
+            doc = {"id": f"doc-{len(self.documents)}", "filename": "x"}
+            self.documents.append(doc)
+            return httpx.Response(200, json=doc)
+        if path.startswith("/api/v1/vaccines"):
+            return httpx.Response(200, json=[])
+        if path.startswith("/api/v1/medications/patient/"):
+            return httpx.Response(200, json=[])
+        return httpx.Response(404, json={"detail": f"no route {path}"})
+
+    def _login(self, request: httpx.Request) -> httpx.Response:
+        form = dict(x.split("=", 1) for x in request.content.decode().split("&"))
+        if form.get("password") == "correct+horse":
+            return httpx.Response(200, json={"access_token": "tok-1", "token_type": "bearer"})
+        if form.get("password") == "mfa":
+            return httpx.Response(401, json={"detail": "mfa_required"})
+        return httpx.Response(401, json={"detail": "Incorrect email or password"})
+
+    def _patients(self, request: httpx.Request) -> httpx.Response:
+        if self.patients_status != 200:
+            return httpx.Response(self.patients_status, json={"detail": "nope"})
+        offset = int(request.url.params["offset"])
+        limit = int(request.url.params["limit"])
+        page = self.patients[offset : offset + limit]
+        return httpx.Response(200, json={"items": page} if self.patients_as_items else page)
+
+    def _import(self, request: httpx.Request) -> httpx.Response:
+        if self.import_mode == "http500":
+            return httpx.Response(500, json={"detail": "boom"})
+        body = request.content
+        bundle = json.loads(body[body.index(b"{") : body.rindex(b"}") + 1])
+        self.imports.append(bundle)
+        n = len(bundle["entry"])
+        if self.import_mode == "reject":
+            return httpx.Response(
+                200,
+                json={"status": "partial", "created_resources": {}, "errors": ["invalid"]},
+            )
+        if self.import_mode == "partial":
+            return httpx.Response(
+                200,
+                json={
+                    "status": "partial",
+                    "created_resources": {"Observation": n - 1},
+                    "updated_resources": {"Observation": 1},
+                    "errors": ["one refused"],
+                },
+            )
+        return httpx.Response(
+            200,
+            json={
+                "status": "completed",
+                "created_resources": {"Observation": n},
+                "updated_resources": {},
+                "errors": [],
+            },
+        )
+
+    def _events(self, request: httpx.Request) -> httpx.Response:
+        if self.events_status != 200:
+            return httpx.Response(self.events_status, json={"detail": "down"})
+        path = request.url.path
+        if request.method == "GET":
+            return httpx.Response(200, json=list(self.events.values()))
+        if request.method == "DELETE":
+            self.events.pop(path.rsplit("/", 1)[1], None)
+            return httpx.Response(200, json={})
+        body = json.loads(request.content)
+        if request.method == "POST":
+            event_id = f"ev-{len(self.events)}"
+            self.events[event_id] = {"id": event_id, **body}
+            return httpx.Response(200, json=self.events[event_id])
+        event_id = path.rsplit("/", 1)[1]
+        self.events[event_id].update(body)
+        return httpx.Response(200, json=self.events[event_id])
+
+    def _exams(self, request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            return httpx.Response(200, json=self.exams)
+        exam_id = request.url.path.rsplit("/", 1)[1]
+        exam = next(e for e in self.exams if e["id"] == exam_id)
+        exam.update(json.loads(request.content))
+        return httpx.Response(200, json=exam)

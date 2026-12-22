@@ -1,0 +1,145 @@
+"""model, ids, fhir builders and the code tables."""
+
+from __future__ import annotations
+
+import base64
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from ha_importer import codes, fhir, ids
+from ha_importer.config import Source
+from ha_importer.model import Issue, Item
+
+
+def test_item_key_and_blocked() -> None:
+    item = Item("Labs", "Sodium", "138", {"resourceType": "Observation", "id": "o1"})
+    assert item.key == "Observation/o1"
+    assert not item.blocked
+    item.issues.append(Issue("warning", "check"))
+    assert not item.blocked
+    item.issues.append(Issue("error", "wrong"))
+    assert item.blocked
+
+
+def test_ids_are_stable_and_normalised() -> None:
+    assert ids.source_key(Source("endo", "Example")) == "ha-importer:endo"
+    one = ids.record_id("123456", "lab", " Sodium ")
+    assert one == ids.record_id("123456", "LAB", "sodium")
+    assert one == ids.record_id("123456", "lab", "sodium\n")
+    assert one != ids.record_id("123456", "lab", "potassium")
+    assert len(one) == 40
+
+
+def test_concept_and_category() -> None:
+    assert fhir.concept("Weight") == {"text": "Weight"}
+    assert fhir.concept("Weight", codes.LOINC, "29463-7") == {
+        "text": "Weight",
+        "coding": [{"system": codes.LOINC, "code": "29463-7", "display": "Weight"}],
+    }
+    assert fhir.concept("W", codes.LOINC, "1", "Body weight")["coding"][0]["display"] == (
+        "Body weight"
+    )
+    assert fhir.category("s", "c", "d") == [
+        {"coding": [{"system": "s", "code": "c", "display": "d"}]}
+    ]
+
+
+def test_number_and_quantity() -> None:
+    assert fhir.number("138") == 138
+    assert fhir.number("1.05") == 1.05
+    unit = codes.UNITS["mg/dl"]
+    assert fhir.quantity(5, unit, comparator="<") == {
+        "value": 5,
+        "comparator": "<",
+        "unit": "mg/dL",
+        "system": codes.UCUM,
+        "code": "mg/dL",
+    }
+    assert fhir.quantity(5, None, "furlongs") == {"value": 5, "unit": "furlongs"}
+    assert fhir.quantity(5, None) == {"value": 5}
+
+
+def test_ref() -> None:
+    r = {"resourceType": "Encounter", "id": "e1"}
+    assert fhir.ref(r) == {"reference": "Encounter/e1"}
+    assert fhir.ref(r, "Visit") == {"reference": "Encounter/e1", "display": "Visit"}
+
+
+def test_dates() -> None:
+    zone = ZoneInfo("America/New_York")
+    assert fhir.us_date("01/15/2025") == "2025-01-15"
+    assert fhir.us_date("21/12/2026") == ""
+    assert fhir.us_datetime("01/15/2025", "3:15 pm", zone) == "2025-01-15T15:15:00-05:00"
+    assert fhir.us_datetime("01/15/2025", "13:06", zone) == "2025-01-15T13:06:00-05:00"
+    assert fhir.us_datetime("01/15/2025", "", zone) == ""
+
+
+@pytest.mark.parametrize(
+    ("written", "name", "creds"),
+    [
+        ("Alex Rivera MD", "Alex Rivera", ["MD"]),
+        ("Alex Rivera, PA-C, PhD.", "Alex Rivera", ["PA-C", "PhD"]),
+        ("Alex Rivera", "Alex Rivera", []),
+    ],
+)
+def test_split_credentials(written: str, name: str, creds: list[str]) -> None:
+    assert fhir.split_credentials(written) == (name, creds)
+
+
+def test_practitioner_and_organization() -> None:
+    assert fhir.practitioner("p1", "Alex Q Rivera MD") == {
+        "resourceType": "Practitioner",
+        "id": "p1",
+        "name": [
+            {"text": "Alex Q Rivera", "family": "Rivera", "given": ["Alex", "Q"], "suffix": ["MD"]}
+        ],
+    }
+    assert fhir.practitioner("p2", "Rivera")["name"] == [{"text": "Rivera"}]
+    assert fhir.organization("o1", "Example") == {
+        "resourceType": "Organization",
+        "id": "o1",
+        "name": "Example",
+    }
+    assert fhir.organization("o1", "Example", "Main Office")["alias"] == ["Main Office"]
+
+
+def test_document_reference_and_note() -> None:
+    content = fhir.attachment(b"%PDF-", "application/pdf", "Visit")
+    assert base64.b64decode(content["data"]) == b"%PDF-"
+    bare = fhir.document_reference("d1", kind="Visit", when="", content=content)
+    assert "date" not in bare and "author" not in bare and "context" not in bare
+    dated = fhir.document_reference(
+        "d1",
+        kind="Visit",
+        when="2025-01-15",
+        content=content,
+        encounter={"resourceType": "Encounter", "id": "e1"},
+        author="Alex Rivera MD",
+    )
+    assert dated["date"] == "2025-01-15T00:00:00Z"
+    assert dated["author"] == [{"display": "Alex Rivera MD"}]
+    assert dated["context"] == {"encounter": [{"reference": "Encounter/e1"}]}
+    timed = fhir.note("n1", kind="Note", when="2025-01-15T15:15:00-05:00", text="Hello")
+    assert timed["date"] == "2025-01-15T15:15:00-05:00"
+    assert base64.b64decode(timed["content"][0]["attachment"]["data"]) == b"Hello"
+
+
+def test_interpretation() -> None:
+    assert fhir.interpretation("H")[0]["coding"][0]["display"] == "High"
+    assert fhir.interpretation("") is None
+    assert fhir.interpretation("X") is None
+
+
+def test_find_test() -> None:
+    assert codes.find_test("  SODIUM. ").key == "sodium"
+    assert codes.find_test("Na").key == "sodium"
+    assert codes.find_test("Potasium").key == "potassium"  # a close spelling
+    assert codes.find_test("Unobtainium") is None
+
+
+def test_find_unit() -> None:
+    assert codes.find_unit("mg / dL") == (codes.UNITS["mg/dl"], True)
+    assert codes.find_unit("mo/dl", ("mg/dl",)) == (codes.UNITS["mg/dl"], False)
+    assert codes.find_unit("ulU/ML") == (codes.UNITS["uiu/ml"], False)
+    assert codes.find_unit("furlongs") == (None, False)
