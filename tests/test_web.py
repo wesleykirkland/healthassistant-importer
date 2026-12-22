@@ -75,6 +75,18 @@ def test_healthz_and_hosts(client: TestClient, settings: Settings, fake: FakeHA)
     assert other.get("/healthz").status_code == 400
 
 
+def test_the_theme_follows_the_system_and_can_be_switched(client: TestClient) -> None:
+    page = client.get("/").text
+    assert 'id="theme-toggle"' in page
+    assert '<script src="/static/theme.js"></script>' in page
+    script = client.get("/static/theme.js")
+    assert script.status_code == 200
+    assert "prefers-color-scheme" in script.text
+    style = client.get("/static/style.css").text
+    assert "@media (prefers-color-scheme: dark)" in style
+    assert ':root[data-theme="dark"]' in style
+
+
 def test_signing_in_and_out(client: TestClient, fake: FakeHA) -> None:
     page = client.get("/")
     assert "Sign in to Health Assistant" in page.text
