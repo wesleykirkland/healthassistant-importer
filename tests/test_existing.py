@@ -730,7 +730,9 @@ def test_the_biomarker_a_reading_goes_to(reading: dict, text: str) -> None:
 
 def test_a_state_reading_and_an_unnamed_entry() -> None:
     coded = _obs(code="72166-2", value=None, valueCodeableConcept={"text": "Never"})
-    assert Existing(biomarkers=CATALOG).biomarker(coded) == existing.Biomarker("Smoking")
+    assert Existing(biomarkers=CATALOG).biomarker(coded) == existing.Biomarker(
+        "Smoking", id="bio-Smoking"
+    )
     nameless = [_bio("x", "1-1") | {"name": None, "slug": "nameless"}]
     assert Existing(biomarkers=nameless).biomarker(_obs(code="1-1")).name == "nameless"
     other_system = _obs(code="")

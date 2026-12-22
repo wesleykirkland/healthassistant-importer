@@ -774,6 +774,7 @@ class Biomarker:
     category: str = ""
     new: bool = False  # Health Assistant would create it on import
     problem: str = ""  # why the reading would be stored with no biomarker
+    id: str = ""  # its catalog id, for a link to its page; "" until it exists
 
     @property
     def text(self) -> str:
@@ -824,15 +825,18 @@ def _misfit(value_type: str, r: dict[str, Any]) -> str:
 def _linked(found: dict[str, Any], r: dict[str, Any]) -> Biomarker:
     """The catalog entry ``found``, unless the reading's value does not fit it."""
     name = str(found.get("name") or found.get("slug") or "")
+    ident = str(found.get("id") or "")
     value_type = str(found.get("value_type") or "quantity")
     misfit = _misfit(value_type, r)
     if misfit:
         holds = "numbers" if value_type == "quantity" else "states"
         return Biomarker(
-            name, problem=f"\u201c{name}\u201d holds {holds}, and this reading is {misfit}"
+            name,
+            problem=f"\u201c{name}\u201d holds {holds}, and this reading is {misfit}",
+            id=ident,
         )
     category = found.get("class_concept_name") or found.get("class_concept_slug") or ""
-    return Biomarker(name, str(category))
+    return Biomarker(name, str(category), id=ident)
 
 
 def biomarker_for(r: dict[str, Any], catalog: list[dict[str, Any]]) -> Biomarker:

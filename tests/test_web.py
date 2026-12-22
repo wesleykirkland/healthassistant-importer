@@ -422,6 +422,18 @@ def test_a_reading_with_no_biomarker_starts_unticked(client: TestClient, fake: F
     assert ticked == ["0:Observation/k-2025", "0:Observation/g"]
 
 
+def test_a_known_biomarker_links_to_its_page(client: TestClient, fake: FakeHA) -> None:
+    """A reading's biomarker opens on its own page in Health Assistant (whose
+    overview lists only some of a long chart's readings); one the import would
+    create has no page yet, so no link."""
+    _sign_in(client)
+    glucose = {**POTASSIUM, "id": "g", "code": {"text": "Glucose"}}
+    page = client.get(_batch(client, ("export.json", _bundle(POTASSIUM, glucose)))).text
+    link = re.findall(r'<a href="([^"]+)" target="_blank" rel="noopener noreferrer">', page)
+    assert link == ["http://health.example.test/biomarkers/details/bio-glucose"]
+    assert "biomarker \u201cFasting Glucose\u201d (in Blood Laboratory)" in page
+
+
 def test_what_cannot_be_checked_is_said_once(client: TestClient, fake: FakeHA) -> None:
     _sign_in(client)
     fake.fail_lists = {"observations": 500, "biomarkers": 503}

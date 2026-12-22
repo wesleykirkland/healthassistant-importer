@@ -85,6 +85,9 @@ class Row:
     # (``unlinked``: it would be stored but show on no chart or trend).
     biomarker: str = ""
     unlinked: bool = False
+    # The biomarker's Health Assistant id, for a link to its page ("" when it would
+    # be new: it has no page until the import creates it).
+    biomarker_id: str = ""
 
 
 @dataclass
@@ -288,6 +291,7 @@ def _mark_biomarkers(rows: list[Row], existing: Existing) -> None:
         if found is None:  # the catalog could not be read: the page says so once
             continue
         row.biomarker = found.text
+        row.biomarker_id = found.id
         row.unlinked = bool(found.problem)
         if row.unlinked and row.reason == LEFT_OUT:
             row.reason = LEFT_OUT_UNLINKED

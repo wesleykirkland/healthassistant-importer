@@ -33,6 +33,7 @@ def test_a_full_file(tmp_path: Path) -> None:
     settings = config.load(str(path), env={})
     assert settings.ha_url == "https://health.example.test"
     assert settings.ha_host == "health.internal.test"
+    assert settings.ha_web == "https://health.internal.test"  # the backend's public name
     assert settings.zone.key == "America/New_York"
     assert settings.allowed_hosts == ("127.0.0.1", "importer.example.test")
     assert settings.max_upload_mb == 5
@@ -53,6 +54,8 @@ def test_the_environment_overrides_the_file() -> None:
     )
     assert settings.ha_url == "http://ha.example.test"
     assert settings.ha_host == "ha.internal.test"
+    assert settings.ha_web == "https://ha.internal.test"
+    assert config.parse({"ha_url": "http://ha.example.test"}, {}).ha_web == "http://ha.example.test"
     assert settings.timezone == "Europe/Paris"
     assert settings.allowed_hosts == ("localhost", "importer.example.test")
     assert settings.loinc_table == "/data/Loinc.zip"

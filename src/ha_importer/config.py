@@ -65,6 +65,12 @@ class Settings:
     def zone(self) -> ZoneInfo:
         return ZoneInfo(self.timezone or "UTC")
 
+    @property
+    def ha_web(self) -> str:
+        """Health Assistant's address in a browser: ha_url, unless that is the backend
+        container itself (ha_host set), whose public name is then ha_host."""
+        return f"https://{self.ha_host}" if self.ha_host else self.ha_url
+
     def source(self, source_id: str) -> Source | None:
         return next((s for s in self.sources if s.id == source_id), None)
 
