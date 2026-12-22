@@ -1,5 +1,5 @@
-# The importer's config in the end-to-end stack (HA_URL / HA_HOST come from compose).
-timezone = "America/New_York"
+# The importer's config in the end-to-end stack: the sources only. Every other
+# setting comes from compose.yml's environment, as in examples/compose.yml.
 
 [[source]]
 id = "example-endo"

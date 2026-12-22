@@ -108,8 +108,13 @@ services:
   importer:
     image: ${HA_IMPORTER_IMAGE:-ha-importer:e2e}
     environment:
+      # The settings, as a user's compose file sets them (examples/compose.yml); the
+      # config file holds only the sources.
       HA_URL: http://backend:8000
       HA_HOST: health.e2e.test
+      HA_IMPORTER_TIMEZONE: America/New_York
+      HA_IMPORTER_ALLOWED_HOSTS: 127.0.0.1,localhost
+      HA_IMPORTER_MAX_UPLOAD_MB: "50"
       HA_IMPORTER_CONFIG: /config/config.toml
       # Built by scripts/e2e.sh from made-up rows (tests/loincdata.py): serve needs it.
       HA_IMPORTER_LOINC: /config/loinc.sqlite

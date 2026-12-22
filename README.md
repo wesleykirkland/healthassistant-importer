@@ -151,6 +151,37 @@ docker run --rm -p 127.0.0.1:8765:8765 \
   ghcr.io/wesleykirkland/healthassistant-importer:latest
 ```
 
+Or with Docker Compose, which builds the table in a container too, so nothing but
+Docker is needed on the host. [`examples/compose.yml`](examples/compose.yml) runs the
+app read-only, without capabilities, on 127.0.0.1:8765. In an empty folder:
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/wesleykirkland/healthassistant-importer/main/examples/compose.yml
+curl -fsSL https://raw.githubusercontent.com/wesleykirkland/healthassistant-importer/main/examples/config.example.toml -o config.toml
+$EDITOR compose.yml                                   # HA_URL, timezone, ...
+$EDITOR config.toml                                   # your sources
+mkdir loinc && cp ~/Downloads/Loinc_2.83.zip loinc/   # from loinc.org, as above
+docker compose run --rm loinc-build                   # writes the table to a volume
+docker compose up -d                                  # http://127.0.0.1:8765
+```
+
+Every setting but the sources is an environment variable there, which wins over the
+config file's key (an empty value leaves the key alone):
+
+| Variable | Config key |
+|---|---|
+| `HA_URL` | `ha_url` |
+| `HA_HOST` | `ha_host` |
+| `HA_IMPORTER_TIMEZONE` | `timezone` |
+| `HA_IMPORTER_ALLOWED_HOSTS` | `allowed_hosts`, comma-separated |
+| `HA_IMPORTER_MAX_UPLOAD_MB` | `max_upload_mb` |
+| `HA_IMPORTER_LOINC` | `loinc_table`; the compose file points it at its volume |
+| `HA_IMPORTER_CONFIG` | the config file's path |
+
+For a new LOINC release, put its zip in `loinc/`, then run `loinc-build` again and
+`docker compose restart importer`. When Health Assistant runs in a compose project on
+the same host, the file shows how to join its network and reach its backend directly.
+
 Sign in with a Health Assistant account that has the **Manager** role and no MFA:
 the import endpoint accepts no API token, and an admin must use MFA. The account is
 used only for the session; nothing is saved.

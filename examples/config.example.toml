@@ -1,6 +1,10 @@
 # healthassistant-importer config. Copy it to
 # ~/.config/healthassistant-importer/config.toml (or point --config /
 # HA_IMPORTER_CONFIG at it). Every key is optional.
+#
+# Every key but [[source]] can come from an environment variable instead, which wins
+# over the file. With Docker Compose (examples/compose.yml) they are all set there,
+# so this file only needs your sources and the other keys can go.
 
 # Health Assistant's address. HA_URL overrides it.
 ha_url = "https://health.example.org"
@@ -18,13 +22,14 @@ timezone = "America/New_York"
 # (comma-separated) overrides it.
 # allowed_hosts = ["127.0.0.1", "localhost"]
 
-# Largest file accepted, in MB.
+# Largest file accepted, in MB. HA_IMPORTER_MAX_UPLOAD_MB overrides it.
 # max_upload_mb = 50
 
 # LOINC's table, required: the SQLite file `ha-importer loinc build Loinc_<version>.zip`
 # writes from the zip downloaded from loinc.org (free, with an account). Unset: the
-# path below, where the build writes by default. HA_IMPORTER_LOINC overrides it (the
-# container: mount the file read-only and point this at it).
+# path below, where the build writes by default. HA_IMPORTER_LOINC overrides it; the
+# image's compose file sets it to the volume its loinc-build service writes, so leave
+# this out there.
 # loinc_table = "~/.local/share/healthassistant-importer/loinc.sqlite"
 
 # The providers documents come from: picked on the upload page. A source's id
