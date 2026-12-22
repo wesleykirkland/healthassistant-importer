@@ -133,9 +133,9 @@ def sniff(data: bytes) -> str:
         try:
             json.loads(data)
         except ValueError:
-            return "application/octet-stream"
+            return OTHER
         return FHIR_JSON
-    return "application/octet-stream"
+    return OTHER
 
 
 @dataclass

@@ -98,9 +98,12 @@ _TOKEN_KEYS = frozenset(
     {"http.scheme", "url.scheme", "http.flavor", "network.protocol.version", "error.type"}
 )
 _URL_KEYS = frozenset({"http.url", "url.full"})
-_PATH_KEYS = frozenset({"http.target", "url.path", "http.route"})
+_ROUTE_KEY = "http.route"
+# A request's own path, which a server span replaces with its route template.
+_REQUEST_PATH_KEYS = frozenset({"http.target", "url.path"})
+_PATH_KEYS = _REQUEST_PATH_KEYS | {_ROUTE_KEY}
 _HTTP_KEYS = _METHOD_KEYS | _NUMBER_KEYS | _HOST_KEYS | _TOKEN_KEYS | _URL_KEYS | _PATH_KEYS
-METRIC_KEYS = METRIC_ENUMS | (_HTTP_KEYS - _URL_KEYS - {"http.target", "url.path"})
+METRIC_KEYS = METRIC_ENUMS | (_HTTP_KEYS - _URL_KEYS - _REQUEST_PATH_KEYS)
 
 _RESOURCE_KEYS = frozenset(
     {
@@ -242,10 +245,9 @@ def _events(events: Sequence[Event]) -> list[Event]:
 
 def _server_paths(attrs: dict[str, Any]) -> None:
     """A server span's target and URL as its route template (no request path)."""
-    route = attrs.get("http.route")
-    for key in ("http.target", "url.path"):
-        if key in attrs:
-            attrs[key] = route
+    route = attrs.get(_ROUTE_KEY)
+    for key in _REQUEST_PATH_KEYS & attrs.keys():
+        attrs[key] = route
     for key in _URL_KEYS & attrs.keys():
         parts = urlsplit(attrs[key])
         attrs[key] = f"{parts.scheme}://{parts.netloc}{route}" if parts.netloc else route
@@ -254,7 +256,7 @@ def _server_paths(attrs: dict[str, Any]) -> None:
 def redact_span(span: ReadableSpan) -> ReadableSpan:
     """The span as it may leave the process."""
     attrs, dropped = clean_attributes(span.attributes)
-    if span.kind is SpanKind.SERVER and "http.route" in attrs:
+    if span.kind is SpanKind.SERVER and _ROUTE_KEY in attrs:
         _server_paths(attrs)
     if dropped:
         attrs[REDACTED] = dropped
