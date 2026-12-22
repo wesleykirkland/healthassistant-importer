@@ -33,6 +33,7 @@ LOINC = "http://loinc.org"  # NOSONAR
 UCUM = "http://unitsofmeasure.org"
 SNOMED = "http://snomed.info/sct"
 ICD10CM = "http://hl7.org/fhir/sid/icd-10-cm"
+RXNORM = "http://www.nlm.nih.gov/research/umls/rxnorm"  # NOSONAR
 
 
 # Unit spellings (lower case, no spaces) that more than one table names.
@@ -62,7 +63,13 @@ HPF = "/hpf"
 MOSM_KG = "mosm/kg"
 SECONDS = "s"
 KG_M2 = "kg/m2"
+MG_MG = "mg/mg"
 PERCENT = "%"
+
+
+# UCUM codes that more than one unit spelling maps to.
+UCUM_10E3_UL = "10*3/uL"
+UCUM_10E6_UL = "10*6/uL"
 
 
 @dataclass(frozen=True)
@@ -117,7 +124,7 @@ UNITS: dict[str, Unit] = _units(
     ("g/24 h", "g/(24.h)", ("g/24h", "g/24hr", "g/d", "g/day")),
     ("mg/g", "mg/g", ("mg/g creat", "mg/gcreat", "mg/g{creat}", "mg/g creatinine")),
     ("mg/mmol", "mg/mmol", ("mg/mmol creat", "mg/mmol{creat}")),
-    ("mg/mg", "mg/mg", ("mg/mg creat", "mg/mg{creat}")),
+    (MG_MG, MG_MG, ("mg/mg creat", "mg/mg{creat}")),
     # Units of activity
     ("U/L", "U/L", ()),
     ("IU/L", "[IU]/L", ()),
@@ -131,10 +138,18 @@ UNITS: dict[str, Unit] = _units(
     ("AU/mL", "[arb'U]/mL", ()),
     ("EU/dL", "[EU]/dL", ("Ehrlich U/dL",)),
     # Counts
-    ("K/uL", "10*3/uL", ("K/µL", "K/mcL", "K/mm3", "thou/uL", "thou/mm3", "10^3/uL", "10*3/uL")),
-    ("x10E3/uL", "10*3/uL", ("x10^3/uL", "x10(3)/uL", "10E3/uL", "x10E3/µL", "x10*3/uL")),
-    ("M/uL", "10*6/uL", ("M/µL", "M/mcL", "M/mm3", "mil/uL", "mill/uL", "10^6/uL", "10*6/uL")),
-    ("x10E6/uL", "10*6/uL", ("x10^6/uL", "x10(6)/uL", "10E6/uL", "x10E6/µL", "x10*6/uL")),
+    (
+        "K/uL",
+        UCUM_10E3_UL,
+        ("K/µL", "K/mcL", "K/mm3", "thou/uL", "thou/mm3", "10^3/uL", UCUM_10E3_UL),
+    ),
+    ("x10E3/uL", UCUM_10E3_UL, ("x10^3/uL", "x10(3)/uL", "10E3/uL", "x10E3/µL", "x10*3/uL")),
+    (
+        "M/uL",
+        UCUM_10E6_UL,
+        ("M/µL", "M/mcL", "M/mm3", "mil/uL", "mill/uL", "10^6/uL", UCUM_10E6_UL),
+    ),
+    ("x10E6/uL", UCUM_10E6_UL, ("x10^6/uL", "x10(6)/uL", "10E6/uL", "x10E6/µL", "x10*6/uL")),
     ("x10E9/L", "10*9/L", ("x10^9/L", "10^9/L", "10*9/L", "10E9/L", "G/L")),
     ("x10E12/L", "10*12/L", ("x10^12/L", "10^12/L", "10*12/L", "10E12/L", "T/L")),
     ("/uL", "/uL", ("cells/uL", "/µL", "cells/µL", "/mcL", "cells/mcL")),
@@ -154,7 +169,7 @@ UNITS: dict[str, Unit] = _units(
     ("index", "{index}", ()),
     ("titer", "{titer}", ()),
     ("mmHg", "mm[Hg]", ("mm Hg",)),
-    ("kg/m2", "kg/m2", ("kg/m^2", "kg/m²")),
+    (KG_M2, KG_M2, ("kg/m^2", "kg/m²")),
 )
 
 _POUND = Unit("lb", "[lb_av]")
@@ -1053,7 +1068,7 @@ TESTS: tuple[Test, ...] = (
         "upcr",
         "Protein/Creatinine ratio, urine",
         "2890-2",
-        (MG_G, "mg/mg"),
+        (MG_G, MG_MG),
         (0, 50000),
         ("protein/creatinine ratio", "protein/creat ratio"),
     ),

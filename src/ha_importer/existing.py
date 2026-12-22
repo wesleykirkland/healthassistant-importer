@@ -47,6 +47,7 @@ from phr_sync.clients import HealthAssistant, SyncError
 from phr_sync.transform import IMPORTABLE_TYPES, stable_id, to_ha_entries
 
 from ha_importer import fhir
+from ha_importer.codes import LOINC, RXNORM
 
 PAGE = 200
 OURS = "already imported: will be updated"
@@ -89,8 +90,6 @@ _CONCEPT_EVENTS = ("Condition", "Procedure", "ServiceRequest", "MedicationAdmini
 # dated, the day must match too, so a repeated order is not taken for the first one.
 _DATED_EVENTS = ("Procedure", "ServiceRequest", "MedicationAdministration")
 _LABELS = frozenset(extras.EVENT_TYPES.values())
-_LOINC = "http://loinc.org"  # NOSONAR: a code-system URI, never fetched
-_RXNORM = "http://www.nlm.nih.gov/research/umls/rxnorm"  # NOSONAR: as above
 # A drug's first word says too little after these: "vitamin d3" / "vitamin b12".
 _GENERIC_HEADS = frozenset({"vitamin", "insulin"})
 # Words a name can start with that are not the drug ("(as hydrochloride)", "100 mg").
@@ -443,7 +442,7 @@ def _components(raw: Any) -> dict[str, float]:
     for c in raw or []:
         if not isinstance(c, dict):
             continue
-        code = next(iter(sorted(_codes(c.get("code"), [_LOINC]))), "") or norm(_text(c.get("code")))
+        code = next(iter(sorted(_codes(c.get("code"), [LOINC]))), "") or norm(_text(c.get("code")))
         value = _number((c.get("valueQuantity") or {}).get("value"))
         if code and value is not None:
             out[code] = value
@@ -515,14 +514,14 @@ def _same_reading(
     r: dict[str, Any], body: dict[str, Any], observations: list[dict[str, Any]]
 ) -> str | None:
     """Same test (LOINC code, else its name), same day, same value."""
-    codes = _codes(body.get("code"), [_LOINC])
+    codes = _codes(body.get("code"), [LOINC])
     texts = _texts(body.get("code"))
     days = _days(_effective(r))
     value = _fhir_value(r, body)
     if not days:
         return None
     for o in observations:
-        if not _same_concept(codes, texts, _codes(o.get("code"), [_LOINC]), _texts(o.get("code"))):
+        if not _same_concept(codes, texts, _codes(o.get("code"), [LOINC]), _texts(o.get("code"))):
             continue
         theirs = _ha_value(o)
         if days & _days(o.get("effective_datetime")) and value.same(theirs):
@@ -559,7 +558,7 @@ def _drug(concept: Any) -> tuple[set[str], set[str]]:
     names: set[str] = set()
     for text in _texts(concept):
         names |= drug_names(text)
-    return _codes(concept, [_RXNORM]), names
+    return _codes(concept, [RXNORM]), names
 
 
 def _shown_drug(m: dict[str, Any]) -> str:

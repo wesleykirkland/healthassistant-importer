@@ -114,7 +114,8 @@ def test_the_review_page_says_what_goes_where(stack: Stack, browser: httpx.Clien
     assert "no biomarker in Health Assistant: a new one would hold numbers" in page
     assert "would keep with no biomarker" in page
     # Nothing is on the chart yet.
-    assert "already imported" not in page and "possible duplicate" not in page
+    assert "already imported" not in page
+    assert "possible duplicate" not in page
 
 
 def test_the_visit(imported: str, ha: HealthAssistant, stack: Stack) -> None:

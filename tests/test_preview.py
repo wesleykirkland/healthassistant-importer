@@ -267,7 +267,8 @@ def test_what_health_assistant_already_has() -> None:
     assert excluded == {"Observation/smoke", "MedicationStatement/m"}
     plan = preview.plan(ex, existing=found, excluded=excluded)
     rows = {r.item.label: r for r in plan.rows}
-    assert rows["Sodium"].already == existing.OURS and rows["Sodium"].imported
+    assert rows["Sodium"].already == existing.OURS
+    assert rows["Sodium"].imported
     assert rows["Sodium"].biomarker == "biomarker \u201cSodium\u201d (with no category)"
     assert rows["Trazodone"].duplicate
     assert "(traZODone 50 MG Oral Tablet)" in rows["Trazodone"].already

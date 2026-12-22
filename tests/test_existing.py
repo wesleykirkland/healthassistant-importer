@@ -43,7 +43,8 @@ def _one(found: Existing, resource: dict, *others: dict) -> Match | None:
 
 def _dup(found: Existing, resource: dict, *others: dict) -> str:
     match = _one(found, resource, *others)
-    assert match is not None and not match.ours, match
+    assert match is not None
+    assert not match.ours, match
     return match.what
 
 
@@ -231,7 +232,8 @@ def test_load_reads_every_list(fake: FakeHA) -> None:
     fake.exams = [_exam()]
     fake.documents = [{"filename": "Visit [phr-8d0c3466-e61f-5663-a724-985f9c965d33].pdf"}]
     found = Existing.load(_signed_in(fake), PATIENT_ID)
-    assert found.warnings == [] and found.unknown == set()
+    assert found.warnings == []
+    assert found.unknown == set()
     assert len(found.observations) == existing.PAGE + 1  # two pages
     assert [len(x) for x in (found.medications, found.allergies, found.vaccinations)] == [1, 1, 1]
     assert [e["id"] for e in found.events] == ["ha-ev-1"]

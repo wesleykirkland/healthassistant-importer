@@ -353,7 +353,8 @@ def test_reading_again_what_was_imported(client: TestClient, fake: FakeHA) -> No
     )
     url = _batch(client, ("visit.pdf", visit))
     page = client.get(url).text
-    assert "already imported" not in page and "possible duplicate" not in page
+    assert "already imported" not in page
+    assert "possible duplicate" not in page
     ticked = re.findall(r'name="include" value="([^"]+)" [^>]*checked', page)
     client.post(url, data={"include": ticked, "action": "import"})
     # The same document again: what the first import wrote is updated in place.
