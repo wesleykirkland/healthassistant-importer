@@ -722,7 +722,11 @@ def _final_names(
     on serum and one on blood, become "Sodium" and "Sodium (blood)". A merge target
     takes its group's plain name (``group_names``)."""
     names = group_names or {}
-    wanted = {r: names.get(r.id) or rules.good_name(terms[r.id]) for r in kept}
+    wanted = {
+        r: names.get(r.id)
+        or (rules.good_name(terms[r.id]) if rules.renamable(terms[r.id]) else r.name)
+        for r in kept
+    }
     taken: dict[str, str] = {fold(r.name): r.id for r in rows if not r.tenant}
     for r in rows:
         if r.tenant and r not in wanted:
@@ -1109,8 +1113,9 @@ def _toml(value: Any) -> str:
 
 
 # The planner's rules, as a plan file records them: apply refuses a plan made by other
-# rules (2: a merge only within one LOINC method; ranges add the unit they need).
-PLANNER = 2
+# rules (2: a merge only within one LOINC method; ranges add the unit they need. 3: a
+# range in text that spells bounds is read as them; LOINC names only for lab tests).
+PLANNER = 3
 
 
 def dumps(p: Plan, ha_url: str) -> str:

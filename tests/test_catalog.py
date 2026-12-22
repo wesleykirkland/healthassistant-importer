@@ -305,7 +305,7 @@ def test_left_alone(table: loinc.Table) -> None:
         "no LOINC code and no curated match, with readings: left alone": ["Lot Number"],
         "no category rule for its LOINC class: left uncategorized": ["Smoking (LOINC 72166-2)"],
     }
-    assert [c.kind for c in p.changes] == ["rename"]
+    assert p.changes == []  # Smoking is history (class type 2): its chart name stays
 
 
 def test_ranges(table: loinc.Table) -> None:

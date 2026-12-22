@@ -8,7 +8,10 @@ otherwise make an unnamed-category one (ha_importer.importer). Pure functions of
 
 **Names.** The importer's own display name when the code is one of its curated
 tests (codes.TESTS, codes.VITALS); else LOINC's component in plain words, with the
-specimen when it is not blood, serum or plasma: "Creatinine (urine)". Not LOINC's
+specimen when it is not blood, serum or plasma: "Creatinine (urine)" (and its
+property when the component alone names nothing: "Erythrocyte sedimentation rate",
+"Color (urine)"). The catalog cleanup renames to these only where they beat what a
+chart calls the test (:func:`renamable`). Not LOINC's
 DisplayName: it carries the property in brackets ("Sodium [Moles/Vol]") and the
 method ("Albumin BCG dye"), which is not how a person looks a test up.
 
@@ -160,12 +163,39 @@ def specimen(term: Term) -> str:
     return word
 
 
+# LOINC's properties are short codes (MCnc, NFr, Pres); one in words ("Sedimentation
+# Rate") is part of what the test is called.
+_PROPERTY_CODE = re.compile(r"^[A-Za-z]{1,8}$")
+
+
+def _base_name(term: Term) -> str:
+    words = component_words(term.component)
+    prop = term.property.strip()
+    if words == "Observation" and prop:
+        return prop  # urine "Observation" of property "Color": its color
+    if words and prop and not _PROPERTY_CODE.match(prop):
+        return f"{words} {prop.lower()}"
+    return words
+
+
+def renamable(term: Term) -> bool:
+    """Whether a biomarker of ``term`` should take :func:`good_name` in place of its
+    own: a curated test's always; else only a laboratory test's (a vital sign's,
+    history's or questionnaire item's own name reads better than LOINC's parts:
+    "Pulse", not "Heart rate", "Are you sexually active?") whose component is not a
+    ratio, which a source may have coded the wrong way round ("chol/HDL" under HDL /
+    total cholesterol)."""
+    if is_curated(term.code):
+        return True
+    return term.classtype == 1 and "/" not in term.component
+
+
 def good_name(term: Term) -> str:
     """The name a biomarker for ``term`` should have (see the module docstring)."""
     curated = _curated_name(term.code)
     if curated:
         return curated
-    base = term.consumer.strip() or component_words(term.component) or term.name
+    base = term.consumer.strip() or _base_name(term) or term.name
     where = specimen(term)
     return f"{base} ({where})" if where else base
 

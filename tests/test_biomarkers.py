@@ -77,6 +77,21 @@ def test_names_from_parts() -> None:
     assert rules.component_words("Bilirubin.direct") == "Bilirubin, direct"
     assert rules.component_words("Parathyrin.intact") == "Parathyrin, intact"
     assert rules.component_words("Thing^post dose") == "Thing post dose"
+    # the component alone names nothing: its property says what is measured
+    esr = term(component="Erythrocyte", property="Sedimentation Rate", system="Bld")
+    assert rules.good_name(esr) == "Erythrocyte sedimentation rate"
+    color = term(component="Observation", property="Color", system="Urine")
+    assert rules.good_name(color) == "Color (urine)"
+
+
+def test_renamable() -> None:
+    """LOINC's name replaces a chart's only for a laboratory test that is no ratio,
+    or a curated test."""
+    assert rules.renamable(term(classtype=1))
+    assert not rules.renamable(term(classtype=2))  # a vital sign, history: "Pulse"
+    assert not rules.renamable(term(classtype=4))  # a questionnaire item
+    assert not rules.renamable(term(component="Cholesterol.in HDL/Cholesterol.total", classtype=1))
+    assert rules.renamable(term("2951-2", classtype=0))  # curated: Sodium
 
 
 def test_qualifier_and_short_forms(table: loinc.Table) -> None:

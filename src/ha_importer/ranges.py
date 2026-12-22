@@ -101,10 +101,39 @@ def _sex(entry: dict[str, Any]) -> str:
     return next((sex for sex in found if sex), "")
 
 
+_NUMBER = r"-?\d+(?:\.\d+)?"
+_TEXT_RANGE = re.compile(
+    rf"^(?:(?P<low>{_NUMBER})\s*-\s*(?P<high>{_NUMBER})"
+    rf"|(?:<=?|\u2264)\s*(?P<below>{_NUMBER})"
+    rf"|(?:>=?|\u2265)\s*(?P<above>{_NUMBER}))"
+    r"(?:\s+(?P<unit>\S.*?))?\s*$"
+)
+
+
+def text_bounds(text: str, unit: str) -> tuple[float | None, float | None] | None:
+    """The bounds a range printed as text alone spells, the way a lab report's are
+    read: "1.0-2.5", "<100" (high 100), ">=60" (low 60), each perhaps followed by
+    the reading's own unit. None for anything else ("negative", "CT neg", "< 10
+    mg/L" with a reading in another unit or none)."""
+    match = _TEXT_RANGE.match(text.strip())
+    if match is None:
+        return None
+    m = match.groupdict()
+    if m["unit"] and ucum_of(m["unit"]) != ucum_of(unit):
+        return None
+    if m["low"] is not None:
+        low, high = float(m["low"]), float(m["high"])
+        return (low, high) if low <= high else None
+    if m["below"] is not None:
+        return None, float(m["below"])
+    return float(m["above"]), None
+
+
 def of(quantity: Any, ranges: Any) -> Printed | None:
     """The printed range of a reading: its quantity and its FHIR ``referenceRange``
-    (the first entry that has bounds or text). None when it has none, or bounds that
-    contradict each other."""
+    (the first entry that has bounds or text; text alone that spells bounds is read
+    as them: ``text_bounds``). None when it has none, or bounds that contradict each
+    other."""
     quantity = quantity if isinstance(quantity, dict) else {}
     for entry in _list(ranges):
         if not isinstance(entry, dict):
@@ -116,6 +145,8 @@ def of(quantity: Any, ranges: Any) -> Printed | None:
         if low is not None and high is not None and low > high:
             return None
         unit = str(quantity.get("unit") or quantity.get("code") or "").strip()
+        if low is None and high is None:
+            low, high = text_bounds(text, unit) or (None, None)
         return Printed(low, high, text, unit, unit_code(quantity), _sex(entry))
     return None
 

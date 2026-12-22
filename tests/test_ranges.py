@@ -63,3 +63,30 @@ def test_units() -> None:
     assert ranges.unit_id(Printed(unit="zorks", ucum="zorks"), ids) == ""
     assert ranges.unit_id(Printed(), ids) == ""
     assert ranges.unit_code({"unit": "mg/dl"}) == "mg/dL"
+
+
+def test_text_that_spells_bounds() -> None:
+    """A range stored as text alone (as other sources send it) is read as bounds when
+    it spells them, as a lab report's printed range is; other text stays text."""
+
+    def read(text: str, unit: str = "mg/dL") -> Printed | None:
+        return ranges.of_observation(
+            {"value_quantity": {"value": 1, "unit": unit}, "reference_range": [{"text": text}]}
+        )
+
+    assert read("2.6-8.7") == Printed(2.6, 8.7, "2.6-8.7", "mg/dL", "mg/dL")
+    assert read("2.6-8.7 mg/dL") == Printed(2.6, 8.7, "2.6-8.7 mg/dL", "mg/dL", "mg/dL")
+    assert (read("<100").low, read("<100").high) == (None, 100.0)  # type: ignore[union-attr]
+    assert (read("\u2265 60").low, read("\u2265 60").high) == (60.0, None)  # type: ignore[union-attr]
+    above = read(">60 mL/min/1.73m^2", "mL/min/1.73m2")
+    assert above is not None and (above.low, above.high) == (60.0, None)  # one unit, two ways
+    for text in ("negative", "CT neg", "< 10 mg/L", "8.7-2.6", "1-2 x"):
+        found = read(text)
+        assert found is not None and not found.bounds, text
+    # the body Health Assistant gets: bounds, not the text
+    assert Printed(2.6, 8.7, "2.6-8.7", "mg/dL").body("u") == {
+        "unit_id": "u",
+        "low": 2.6,
+        "high": 8.7,
+    }
+    assert ranges.text_bounds("< 10 mg/L", "") is None  # another unit than the reading's
