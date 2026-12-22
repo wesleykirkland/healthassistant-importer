@@ -63,7 +63,12 @@ The app reads LOINC's table, built once on your machine into a small SQLite file
    the zip unpacks to, or `Loinc.csv` itself, work too) and writes
    `~/.local/share/healthassistant-importer/loinc.sqlite` (`$XDG_DATA_HOME` if set;
    `-o` for another path). LOINC 2.83 takes about a second and makes a 22 MB file.
-   Build it again when LOINC releases a new version; the zip can then go.
+   The zip can then go.
+
+   LOINC releases twice a year, usually in February and August; nothing here watches
+   for it, so keep a reminder to build again from the new zip. An older table keeps
+   working: only codes LOINC added since are unknown (their readings import without a
+   LOINC name or category). `ha-importer check` prints the version in use.
 
 `ha-importer serve` does not start without it: it says which path it looked at and
 how to build the file. `loinc_table` in the config (or `HA_IMPORTER_LOINC`) names
