@@ -6,6 +6,7 @@ list endpoints return (seen from the e2e stack; tests/fakeha.py keeps the same).
 from __future__ import annotations
 
 import base64
+from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
@@ -56,12 +57,19 @@ def _concept(text: str, system: str = "", code: str = "") -> dict:
     return out
 
 
-def _obs(rid: str = "k", value=3.3, day: str = "2025-01-15", code: str = "2823-3", **extra):
+def _obs(
+    rid: str = "k",
+    value=3.3,
+    day: str = "2025-01-15",
+    code: str = "2823-3",
+    code_text: str = "Potassium",
+    **extra,
+):
     out = {
         "resourceType": "Observation",
         "id": rid,
         "status": "final",
-        "code": _concept("Potassium", LOINC, code) if code else {"text": "Potassium"},
+        "code": _concept(code_text, LOINC, code) if code else {"text": code_text},
         "effectiveDateTime": day,
     }
     if value is not None:
@@ -621,3 +629,124 @@ def test_match_text() -> None:
     )
     assert OTHER  # another source's key: a different id for the same record
     assert _sid("Observation", "k", OTHER) != _sid("Observation", "k")
+
+
+# ---- biomarkers ----------------------------------------------------------------------
+
+
+def _bio(name: str, code=None, **extra) -> dict:
+    return {
+        "id": f"bio-{name}",
+        "slug": name.lower().replace(" ", "-"),
+        "code": code,
+        "name": name,
+        "aliases": [],
+        "value_type": "quantity",
+        "class_concept_slug": None,
+        "class_concept_name": None,
+        "tenant_id": None,
+        **extra,
+    }
+
+
+NONE = "no biomarker in Health Assistant: "
+CATALOG = [
+    _bio(
+        "Fasting Glucose",
+        "2345-7",
+        aliases=["Glucose", "FBS"],
+        class_concept_name="Blood Laboratory",
+    ),
+    _bio("Sodium (system)", "2951-2", class_concept_slug="blood-laboratory"),
+    _bio("Sodium", "2951-2", tenant_id="t1"),
+    _bio("Smoking", "72166-2", value_type="state"),
+    _bio("Odd one", None, slug="calcium-corrected"),
+]
+
+
+@pytest.mark.parametrize(
+    ("reading", "text"),
+    [
+        # By LOINC; the account's own entry first.
+        (_obs(code="2951-2"), "biomarker \u201cSodium\u201d (with no category)"),
+        # By name, then alias (case folded), then the slug of the name.
+        (
+            _obs(code="", code_text="fasting glucose"),
+            "biomarker \u201cFasting Glucose\u201d (in Blood Laboratory)",
+        ),
+        (
+            _obs(code="", code_text="GLUCOSE"),
+            "biomarker \u201cFasting Glucose\u201d (in Blood Laboratory)",
+        ),
+        (
+            _obs(code="", code_text="Calcium, corrected"),
+            "biomarker \u201cOdd one\u201d (with no category)",
+        ),
+        # Not in the catalog: Health Assistant adds it on import.
+        (
+            _obs(code="99999-9", code_text="Calcium, corrected for albumin"),
+            "new biomarker \u201cCalcium, corrected for albumin\u201d (Health Assistant adds it, "
+            "with no category)",
+        ),
+        (
+            _obs(code="", code_text="Respiratory rate"),
+            "new biomarker \u201cRespiratory rate\u201d (Health Assistant adds it, in Vital Signs)",
+        ),
+        # Nothing to find it by, nothing to name a new one.
+        (
+            _obs(code="99999-9", code_text=""),
+            NONE + "none for LOINC 99999-9, and no name to create one from",
+        ),
+        (
+            _obs(code="", code_text=""),
+            NONE + "none for this test, and no name to create one from",
+        ),
+        # A value the biomarker cannot hold.
+        (
+            _obs(code="72166-2", value=1),
+            NONE + "\u201cSmoking\u201d holds states, and this reading is not one of its states",
+        ),
+        (
+            _obs(code="72166-2", value=None, valueString="never"),
+            NONE + "\u201cSmoking\u201d holds states, and this reading is not one of its states",
+        ),
+        (
+            _obs(code="2951-2", value=None, valueCodeableConcept={"text": "high"}),
+            NONE + "\u201cSodium\u201d holds numbers, and this reading is a coded answer",
+        ),
+        (
+            _obs(code="", code_text="Mood", value=None, valueCodeableConcept={"text": "good"}),
+            NONE + "a new one would hold numbers, and this reading is a coded answer",
+        ),
+    ],
+)
+def test_the_biomarker_a_reading_goes_to(reading: dict, text: str) -> None:
+    found = Existing(biomarkers=CATALOG).biomarker(reading)
+    assert found is not None
+    assert found.text == text
+
+
+def test_a_state_reading_and_an_unnamed_entry() -> None:
+    coded = _obs(code="72166-2", value=None, valueCodeableConcept={"text": "Never"})
+    assert Existing(biomarkers=CATALOG).biomarker(coded) == existing.Biomarker("Smoking")
+    nameless = [_bio("x", "1-1") | {"name": None, "slug": "nameless"}]
+    assert Existing(biomarkers=nameless).biomarker(_obs(code="1-1")).name == "nameless"
+    other_system = _obs(code="")
+    other_system["code"]["coding"] = ["junk", {"system": "http://snomed.info/sct", "code": "1-1"}]
+    assert Existing(biomarkers=nameless).biomarker(other_system).new
+
+
+def test_no_catalog_no_biomarker_note(fake: FakeHA) -> None:
+    fake.fail_lists = {"biomarkers": 500}
+    found = Existing.load(_signed_in(fake), PATIENT_ID)
+    assert found.unknown == {"biomarkers"}
+    assert "readings are shown without the biomarker each would go to" in found.warnings[0]
+    assert found.biomarker(_obs()) is None
+
+
+def test_a_bare_date_is_the_day_where_the_documents_are() -> None:
+    # Sent as the start of 15 January in Sydney: 14 January, 13:00 UTC.
+    stored = _ha_obs(when="2025-01-14T13:00:00+00:00")
+    assert _one(Existing(observations=[stored]), _obs()) is None
+    sydney = Existing(observations=[stored], zone=ZoneInfo("Australia/Sydney"))
+    assert _dup(sydney, _obs())

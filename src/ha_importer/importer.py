@@ -20,6 +20,7 @@ import copy
 import logging
 from dataclasses import dataclass, field
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from phr_sync import documents, extras
 from phr_sync.clients import HealthAssistant, SyncError
@@ -27,6 +28,8 @@ from phr_sync.doctors import DoctorMap
 from phr_sync.metrics import Metrics
 from phr_sync.sync import Config, sync_extras
 from phr_sync.transform import to_ha_entries, transaction_bundles
+
+from ha_importer import fhir
 
 CHUNK = 500
 
@@ -37,6 +40,9 @@ class Outcome:
     created: int = 0
     updated: int = 0
     errors: list[str] = field(default_factory=list)
+    # What the bundle import warned about (a skipped type, a biomarker mapping that
+    # failed). It does not report readings it linked to no biomarker.
+    warnings: list[str] = field(default_factory=list)
     log: list[str] = field(default_factory=list)
 
 
@@ -56,11 +62,14 @@ def run(
     source_key: str,
     patient_id: str,
     read_documents: bool = False,
+    zone: ZoneInfo | None = None,
 ) -> Outcome:
     """Import ``resources`` (one document's confirmed records) onto ``patient_id``.
 
     ``read_documents``: Health Assistant reads uploaded files itself (OCR + AI
-    extraction); only for files nothing else was read from.
+    extraction); only for files nothing else was read from. ``zone``: where the
+    documents' bare dates are days (Health Assistant reads a bare date as UTC);
+    UTC when not given.
     """
     outcome = Outcome(ok=True)
     capture = _Capture()
@@ -69,7 +78,8 @@ def run(
     previous = logger.level
     logger.setLevel(logging.INFO)
     try:
-        _run(ha, copy.deepcopy(resources), source_key, patient_id, read_documents, outcome)
+        sent = fhir.localize_dates(copy.deepcopy(resources), zone or ZoneInfo("UTC"))
+        _run(ha, sent, source_key, patient_id, read_documents, outcome)
     except SyncError as exc:
         outcome.ok = False
         outcome.errors.append(str(exc))
@@ -99,6 +109,7 @@ def _run(
         outcome.updated += updated
         errors = [str(e) for e in result.get("errors") or []]
         outcome.errors.extend(errors)
+        outcome.warnings.extend(str(w) for w in result.get("warnings") or [])
         if errors and not (created or updated):
             # Health Assistant validates the whole bundle first; nothing was stored.
             outcome.ok = False

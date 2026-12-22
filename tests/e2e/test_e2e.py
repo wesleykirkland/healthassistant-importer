@@ -106,6 +106,15 @@ def test_the_review_page_says_what_goes_where(stack: Stack, browser: httpx.Clien
     # Not imported, with the reason.
     assert "no known allergies" not in page or "not imported" in page
     assert "kept in the full text of the note" in page
+    # Which biomarker each reading goes to, from Health Assistant's own catalog: the
+    # default catalog has glucose (by LOINC), not sodium (it adds it on import), and a
+    # coded smoking status fits no biomarker it has or would make: it starts unticked.
+    assert "biomarker \u201cFasting Glucose\u201d (in Blood Laboratory)" in page
+    assert "new biomarker \u201cSodium\u201d (Health Assistant adds it, with no category)" in page
+    assert "no biomarker in Health Assistant: a new one would hold numbers" in page
+    assert "would keep with no biomarker" in page
+    # Nothing is on the chart yet.
+    assert "already imported" not in page and "possible duplicate" not in page
 
 
 def test_the_visit(imported: str, ha: HealthAssistant, stack: Stack) -> None:
@@ -149,5 +158,10 @@ def test_importing_again_changes_nothing(imported: str, ha: HealthAssistant, sta
     before = _snapshot(ha, stack.patient_id)
     with httpx.Client(base_url=_base(), timeout=300) as browser:
         _sign_in(browser)
-        _import(browser, _read(browser, stack.patient_id))
+        review = _read(browser, stack.patient_id)
+        page = browser.get(review).text
+        # What the first import wrote is recognised as ours: updated, not duplicated.
+        assert "already imported: will be updated" in page
+        assert "possible duplicate" not in page
+        _import(browser, review)
     assert _snapshot(ha, stack.patient_id) == before

@@ -20,6 +20,11 @@ same fact (the day and the value of a reading, the day and the doctor or facilit
 a visit). A record they miss is imported as it is today; one they flag by mistake is
 one tick away from going in.
 
+Each reading is also looked up in Health Assistant's biomarker catalog the way its
+import links one (:func:`biomarker_for`): a reading shows in Health Assistant only
+through its biomarker, so the screen says which one it goes to, that Health Assistant
+will add a new one, or that it would keep the reading with none (shown nowhere).
+
 Health Assistant is read once per batch of uploads (:meth:`Existing.load`). A list that
 cannot be read is a warning, never a failure: its records are then shown with no note
 either way.
@@ -27,17 +32,21 @@ either way.
 
 from __future__ import annotations
 
+import copy
 import math
 import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import httpx
 from phr_sync import documents, extras, visits
 from phr_sync.clients import HealthAssistant, SyncError
 from phr_sync.transform import IMPORTABLE_TYPES, stable_id, to_ha_entries
+
+from ha_importer import fhir
 
 PAGE = 200
 OURS = "already imported: will be updated"
@@ -54,6 +63,11 @@ _LISTS = {
     "allergies": "allergies",
     "vaccinations": "vaccinations",
     "documents": "documents",
+    "biomarkers": "biomarker catalog",
+}
+_UNCHECKED = {
+    "": "those are shown without an 'already imported' or 'possible duplicate' note",
+    "biomarkers": "readings are shown without the biomarker each would go to",
 }
 _LIST_OF = {
     "Observation": "observations",
@@ -153,15 +167,20 @@ class Existing:
     vaccinations: list[dict[str, Any]] = field(default_factory=list)
     # The stable ids in the names of the documents this account can see.
     documents: set[str] = field(default_factory=set)
+    # The biomarker catalog the account sees (system and its tenant's own).
+    biomarkers: list[dict[str, Any]] = field(default_factory=list)
     # The lists that could not be read: what they decide is unknown.
     unknown: set[str] = field(default_factory=set)
     warnings: list[str] = field(default_factory=list)
+    # Where the documents' bare dates are days: the import sends them as the start of
+    # that day there (fhir.localize_dates), and they are compared as sent.
+    zone: ZoneInfo = field(default_factory=lambda: ZoneInfo("UTC"))
     _seen: dict[str, set[str]] = field(default_factory=dict, init=False, repr=False)
 
     @classmethod
-    def load(cls, ha: HealthAssistant, patient_id: str) -> Existing:
+    def load(cls, ha: HealthAssistant, patient_id: str, zone: ZoneInfo | None = None) -> Existing:
         """Everything on the chart; a list that fails is a warning and stays unknown."""
-        found = cls()
+        found = cls(zone=zone or ZoneInfo("UTC"))
         readers: dict[str, Callable[[], Any]] = {
             "observations": lambda: _observations(ha, patient_id),
             "medications": lambda: ha.medications(patient_id),
@@ -170,6 +189,7 @@ class Existing:
             "allergies": lambda: _allergies(ha, patient_id),
             "vaccinations": lambda: _items(ha.vaccinations(patient_id)),
             "documents": lambda: documents.keys_in(ha.document_names()),
+            "biomarkers": lambda: _items(_get(ha, "biomarkers", "/api/v1/biomarkers/", {})),
         }
         for name, read in readers.items():
             try:
@@ -179,14 +199,21 @@ class Existing:
                 found.unknown.add(name)
                 found.warnings.append(
                     f"Could not check Health Assistant's {_LISTS[name]} for records already "
-                    f"there ({type(exc).__name__}: {exc}); those are shown without an "
-                    "'already imported' or 'possible duplicate' note."
+                    f"there ({type(exc).__name__}: {exc}); {_UNCHECKED.get(name, _UNCHECKED[''])}."
                 )
         return found
+
+    def biomarker(self, r: dict[str, Any]) -> Biomarker | None:
+        """The biomarker Health Assistant would link a reading to; None when its
+        catalog could not be read."""
+        if "biomarkers" in self.unknown:
+            return None
+        return biomarker_for(r, self.biomarkers)
 
     def matches(self, resources: list[dict[str, Any]], source_key: str) -> dict[str, Match]:
         """``Type/id`` -> what Health Assistant already has for each of ``resources``
         (one document's records); records it has nothing for are left out."""
+        resources = fhir.localize_dates(copy.deepcopy(resources), self.zone)
         fitted = _fitted(resources, source_key)
         visit_of = {v.exam_id: v for v in visits.plan(resources, source_key=source_key)}
         out: dict[str, Match] = {}
@@ -211,25 +238,26 @@ class Existing:
         visit_of: dict[str, visits.Visit],
     ) -> Match | None:
         rtype, rid = r["resourceType"], r["id"]
-        sid = stable_id(source_key, rtype, rid)
         files = [d.key for d in documents.to_documents([r], source_key=source_key)]
         if files:  # a DocumentReference or a report that carries a file
-            if "documents" in self.unknown:
-                return None
-            return Match(True) if all(k in self.documents for k in files) else None
-        if rtype == "DocumentReference" and extras.note_text(r) is not None:
-            encounter = _note_encounter(r)
-            if encounter:  # a visit note: it rides on the visit
-                if "examinations" in self.unknown:
-                    return None
-                exam = stable_id(source_key, "Encounter", encounter)
-                return Match(True) if exam in self._ids("examinations") else None
+            return self._ours_if("documents", lambda: all(k in self.documents for k in files))
+        encounter = _note_encounter(r) if extras.note_text(r) is not None else None
+        if rtype == "DocumentReference" and encounter:  # a visit note: it rides on the visit
+            exam = stable_id(source_key, "Encounter", encounter)
+            return self._ours_if("examinations", lambda: exam in self._ids("examinations"))
         which = _LIST_OF.get(rtype)
         if which is None or which in self.unknown:
             return None
+        sid = stable_id(source_key, rtype, rid)
         if sid in self._ids(which):
             return Match(True)
         return self._duplicate(rtype, r, body, visit_of.get(sid))
+
+    def _ours_if(self, which: str, ours: Callable[[], bool]) -> Match | None:
+        """Ours when ``ours()`` says so; nothing when the list could not be read."""
+        if which in self.unknown or not ours():
+            return None
+        return Match(True)
 
     def _ids(self, which: str) -> set[str]:
         """The stable ids our earlier imports left in one list."""
@@ -534,6 +562,14 @@ def _drug(concept: Any) -> tuple[set[str], set[str]]:
     return _codes(concept, [_RXNORM]), names
 
 
+def _shown_drug(m: dict[str, Any]) -> str:
+    """A Health Assistant medication as the screen names it: "Trazodone 100 mg, active"."""
+    extra = [str(m["status"]).lower()] if m.get("status") else []
+    if m.get("start_date"):
+        extra.append(f"since {_day(m['start_date'])}")
+    return (_text(m.get("code")) or "medication") + "".join(f", {e}" for e in extra)
+
+
 def _same_drug(body: dict[str, Any], medications: list[dict[str, Any]]) -> str | None:
     """The same ingredient (or RxNorm code), whatever the strength or form."""
     codes, names = _drug(body.get("medicationCodeableConcept"))
@@ -541,11 +577,7 @@ def _same_drug(body: dict[str, Any], medications: list[dict[str, Any]]) -> str |
         their_codes, their_names = _drug(m.get("code"))
         same = codes & their_codes if codes and their_codes else names & their_names
         if same:
-            what = _text(m.get("code")) or "medication"
-            extra = [str(m["status"]).lower()] if m.get("status") else []
-            if m.get("start_date"):
-                extra.append(f"since {_day(m['start_date'])}")
-            return what + (f", {', '.join(extra)}" if extra else "")
+            return _shown_drug(m)
     return None
 
 
@@ -656,26 +688,34 @@ def _person(name: Any) -> str:
     return " ".join(words)
 
 
+def _same_place_or_doctor(
+    exam: dict[str, Any], doctors: set[str], places: set[str]
+) -> tuple[list[str], str] | None:
+    """(the visit's doctors, its facility) when either is one of ours, else None."""
+    their_doctors = [str(d.get("name") or "") for d in exam.get("doctors") or [] if d]
+    org = str((exam.get("organization") or {}).get("name") or "")
+    if doctors & {_person(n) for n in their_doctors} or (org and norm(org) in places):
+        return [n for n in their_doctors if n], org
+    return None
+
+
 def _same_visit(
     body: dict[str, Any], visit: visits.Visit | None, examinations: list[dict[str, Any]]
 ) -> str | None:
     """The same day with the same doctor or at the same facility."""
     period = body.get("period") or {}
-    day = _day(period.get("start") or period.get("end"))
-    if not day or visit is None:
+    days = _days(period.get("start") or period.get("end"))
+    if not days or visit is None:
         return None
     doctors = {_person(name) for _, name in visit.doctors} - {""}
     places = {norm(visit.facility), norm(visit.parent)} - {""}
     for exam in examinations:
-        if _day(exam.get("examination_date")) != day:
-            continue
-        their_doctors = [str(d.get("name") or "") for d in exam.get("doctors") or [] if d]
-        org = str((exam.get("organization") or {}).get("name") or "")
-        if doctors & {_person(n) for n in their_doctors} or (org and norm(org) in places):
-            who = ", ".join(n for n in their_doctors if n)
-            return (
-                f"visit on {day}" + (f" with {who}" if who else "") + (f" at {org}" if org else "")
-            )
+        same = _same_place_or_doctor(exam, doctors, places)
+        day = _day(exam.get("examination_date"))
+        if day in days and same is not None:
+            who, org = same
+            with_who = f" with {', '.join(who)}" if who else ""
+            return f"visit on {day}{with_who}" + (f" at {org}" if org else "")
     return None
 
 
@@ -692,3 +732,111 @@ def _same_vaccination(r: dict[str, Any], vaccinations: list[dict[str, Any]]) -> 
         ):
             return f"vaccination: {_text(theirs) or 'vaccine'}, {_day(v.get('administered_at'))}"
     return None
+
+
+# ---- biomarkers ----------------------------------------------------------------------
+#
+# Health Assistant 0.17.1 shows a reading only through the biomarker it is linked to.
+# After a bundle import it links each Observation (fhir_service.map_observations_to_
+# biomarkers, with the import's defaults: auto_map_biomarkers on, AI normalisation off):
+#
+# 1. the catalog entry whose ``code`` is the reading's first loinc.org code; else the
+#    one whose name, else one of whose aliases, is the reading's ``code.text`` (case
+#    folded, exact); the account's own entries before the system catalog's;
+# 2. else, when the reading has a ``code.text``, the entry with that text's slug, or a
+#    new one it creates on the spot: named after the text, holding numbers, in no
+#    category ("vital-signs" when the name has "rate" or "pressure");
+# 3. a reading with neither a known code nor a ``code.text`` gets none;
+# 4. a link whose value does not fit the biomarker is dropped (a coded answer for one
+#    that holds numbers, a number or words for one that holds states).
+#
+# A reading with no biomarker is still stored, but shows on no chart or trend, and
+# the import answer says nothing about it.
+
+
+@dataclass(frozen=True)
+class Biomarker:
+    """Which biomarker a reading would be linked to, or why none."""
+
+    name: str = ""
+    category: str = ""
+    new: bool = False  # Health Assistant would create it on import
+    problem: str = ""  # why the reading would be stored with no biomarker
+
+    @property
+    def text(self) -> str:
+        if self.problem:
+            return f"no biomarker in Health Assistant: {self.problem}"
+        where = f"in {self.category}" if self.category else "with no category"
+        if self.new:
+            return f"new biomarker \u201c{self.name}\u201d (Health Assistant adds it, {where})"
+        return f"biomarker \u201c{self.name}\u201d ({where})"
+
+
+def _loinc(r: dict[str, Any]) -> str | None:
+    """The first loinc.org code, as Health Assistant takes it."""
+    for coding in (r.get("code") or {}).get("coding") or []:
+        if isinstance(coding, dict) and "loinc.org" in str(coding.get("system") or ""):
+            return coding.get("code")
+    return None
+
+
+def _catalog_order(b: dict[str, Any]) -> tuple[bool, str]:
+    return b.get("tenant_id") is None, str(b.get("id"))
+
+
+def _in_catalog(loinc: str | None, text: str, catalog: list[dict[str, Any]]) -> Any:
+    """The catalog entry for a reading: by LOINC, then name, then alias, then slug."""
+    folded = text.lower()
+    slug = re.sub(r"[^a-z0-9]+", "-", folded).strip("-")
+    tiers = [
+        lambda b: bool(loinc) and b.get("code") == loinc,
+        lambda b: bool(text) and str(b.get("name") or "").lower() == folded,
+        lambda b: bool(text) and folded in {str(a).lower() for a in b.get("aliases") or []},
+        lambda b: bool(slug) and b.get("slug") == slug,
+    ]
+    ordered = sorted(catalog, key=_catalog_order)
+    return next((b for tier in tiers for b in ordered if tier(b)), None)
+
+
+def _misfit(value_type: str, r: dict[str, Any]) -> str:
+    """Why a reading's value does not fit a biomarker's kind, or ""."""
+    coded = r.get("valueCodeableConcept") is not None
+    if value_type == "quantity":
+        return "a coded answer" if coded and not r.get("valueQuantity") else ""
+    if r.get("valueQuantity") is not None or r.get("valueString") is not None:
+        return "not one of its states"
+    return ""
+
+
+def _linked(found: dict[str, Any], r: dict[str, Any]) -> Biomarker:
+    """The catalog entry ``found``, unless the reading's value does not fit it."""
+    name = str(found.get("name") or found.get("slug") or "")
+    value_type = str(found.get("value_type") or "quantity")
+    misfit = _misfit(value_type, r)
+    if misfit:
+        holds = "numbers" if value_type == "quantity" else "states"
+        return Biomarker(
+            name, problem=f"\u201c{name}\u201d holds {holds}, and this reading is {misfit}"
+        )
+    category = found.get("class_concept_name") or found.get("class_concept_slug") or ""
+    return Biomarker(name, str(category))
+
+
+def biomarker_for(r: dict[str, Any], catalog: list[dict[str, Any]]) -> Biomarker:
+    """What Health Assistant would link Observation ``r`` to (see above)."""
+    loinc = _loinc(r)
+    text = (r.get("code") or {}).get("text") or ""
+    found = _in_catalog(loinc, text, catalog)
+    if found is not None:
+        return _linked(found, r)
+    if not text:
+        what = f"LOINC {loinc}" if loinc else "this test"
+        return Biomarker(problem=f"none for {what}, and no name to create one from")
+    misfit = _misfit("quantity", r)
+    if misfit:
+        return Biomarker(
+            text, problem=f"a new one would hold numbers, and this reading is {misfit}"
+        )
+    vital = "rate" in text.lower() or "pressure" in text.lower()
+    return Biomarker(text, "Vital Signs" if vital else "", new=True)

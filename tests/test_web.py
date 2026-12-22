@@ -330,3 +330,110 @@ def test_a_document_for_another_chart(client: TestClient, fake: FakeHA) -> None:
     page = client.get(url).text
     assert "0 of" not in page
     assert "checked> It is the right chart" in page
+
+
+POTASSIUM = {
+    **OBSERVATION,
+    "id": "k-2025",
+    "code": {"text": "Potassium", "coding": [{"system": "http://loinc.org", "code": "2823-3"}]},
+    "effectiveDateTime": "2025-01-15",
+}
+
+
+def _bundle(*resources: dict) -> bytes:
+    return json.dumps(
+        {"resourceType": "Bundle", "entry": [{"resource": r} for r in resources]}
+    ).encode()
+
+
+def test_reading_again_what_was_imported(client: TestClient, fake: FakeHA) -> None:
+    _sign_in(client)
+    visit = pdfgen.text_pdf(
+        [samples.lines("Office Visit: Hypothyroidism ( 01/15/2025 )", samples.VISIT_BODY)]
+    )
+    url = _batch(client, ("visit.pdf", visit))
+    page = client.get(url).text
+    assert "already imported" not in page and "possible duplicate" not in page
+    ticked = re.findall(r'name="include" value="([^"]+)" [^>]*checked', page)
+    client.post(url, data={"include": ticked, "action": "import"})
+    # The same document again: what the first import wrote is updated in place.
+    again = client.get(_batch(client, ("visit.pdf", visit))).text
+    assert "already imported: will be updated" in again
+    assert "possible duplicate" not in again
+    assert "imported before (will be updated)" in again
+    # Done: the notes describe what was there before, so they go.
+    client.post(url, data={"action": "import"})
+    assert "already imported" not in client.get(url).text
+
+
+def test_a_possible_duplicate_starts_unticked(client: TestClient, fake: FakeHA) -> None:
+    _sign_in(client)
+    fake.observations = [
+        {
+            "id": "typed-by-hand",
+            "code": {
+                "text": "Potassium",
+                "coding": [{"system": "http://loinc.org", "code": "2823-3"}],
+            },
+            "effective_datetime": "2025-01-15T14:00:00+00:00",
+            "value_quantity": {"value": 3.3, "unit": "mEq/L"},
+            "raw_value": 3.3,
+        }
+    ]
+    url = _batch(client, ("export.json", _bundle(POTASSIUM)), ("empty.json", b""))
+    page = client.get(url).text
+    assert (
+        "possible duplicate: already in Health Assistant (Potassium 3.3 mEq/L, 2025-01-15)" in page
+    )
+    assert "1 possible duplicate from elsewhere, unticked unless you tick it" in page
+    assert re.findall(r'name="include" value="([^"]+)" [^>]*checked', page) == []
+    # The person ticks it back: their choice holds from then on.
+    client.post(url, data={"include": ["0:Observation/k-2025"], "action": "update"})
+    page = client.get(url).text
+    assert re.findall(r'name="include" value="([^"]+)" [^>]*checked', page) == [
+        "0:Observation/k-2025"
+    ]
+    client.post(url, data={"include": ["0:Observation/k-2025"], "action": "import"})
+    assert [e["resource"]["resourceType"] for e in fake.imports[0]["entry"]] == ["Observation"]
+
+
+def test_a_reading_with_no_biomarker_starts_unticked(client: TestClient, fake: FakeHA) -> None:
+    _sign_in(client)
+    glucose = {**POTASSIUM, "id": "g", "code": {"text": "GLU"}}
+    coded = {
+        **POTASSIUM,
+        "id": "mood",
+        "code": {"text": "Mood"},
+        "valueCodeableConcept": {"text": "ok"},
+    }
+    del coded["valueQuantity"]
+    url = _batch(client, ("export.json", _bundle(POTASSIUM, glucose, coded)))
+    page = client.get(url).text
+    assert (
+        "new biomarker \u201cPotassium\u201d (Health Assistant adds it, with no category)" in page
+    )
+    assert (
+        "biomarker \u201cFasting Glucose\u201d (in Blood Laboratory)" not in page
+    )  # GLU: no alias
+    assert "no biomarker in Health Assistant: a new one would hold numbers" in page
+    assert "1 reading Health Assistant would keep with no biomarker" in page
+    ticked = re.findall(r'name="include" value="([^"]+)" [^>]*checked', page)
+    assert ticked == ["0:Observation/k-2025", "0:Observation/g"]
+
+
+def test_what_cannot_be_checked_is_said_once(client: TestClient, fake: FakeHA) -> None:
+    _sign_in(client)
+    fake.fail_lists = {"observations": 500, "biomarkers": 503}
+    page = client.get(_batch(client, ("export.json", _bundle(POTASSIUM)))).text
+    assert page.count("Could not check Health Assistant&#39;s") == 2
+    assert "readings are shown without the biomarker each would go to" in page
+    assert "biomarker \u201c" not in page
+
+
+def test_health_assistants_warnings_are_shown(client: TestClient, fake: FakeHA) -> None:
+    _sign_in(client)
+    fake.import_mode = "partial"
+    url = _batch(client, ("export.json", _bundle(POTASSIUM)))
+    client.post(url, data={"include": ["0:Observation/k-2025"], "action": "import"})
+    page = client.get(url).text
+    assert "Health Assistant: Skipped unsupported FHIR resource type: Device" in page

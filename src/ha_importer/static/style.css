@@ -70,3 +70,5 @@ ul.skipped { margin: 0; padding-left: 18px; font-size: 0.9rem; }
 .already.ours { color: var(--accent); }
 .already.dup { color: var(--warn); font-weight: 600; }
 .already-count { margin: 0 0 8px; color: var(--muted); }
+.biomarker { font-size: 0.82rem; margin-top: 3px; color: var(--muted); }
+.biomarker.none { color: var(--warn); font-weight: 600; }

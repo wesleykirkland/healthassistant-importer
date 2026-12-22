@@ -44,6 +44,23 @@ class FakeHA:
         self.medications: list[dict] = []
         self.allergies: list[dict] = []
         self.vaccinations: list[dict] = []
+        # The biomarker catalog, as GET /biomarkers/ lists it: a system entry, and
+        # the account's own (Health Assistant adds one per new test name it imports).
+        self.biomarkers: list[dict] = [
+            {
+                "id": "bio-glucose",
+                "slug": "fasting-glucose",
+                "coding_system": "loinc",
+                "code": "2345-7",
+                "name": "Fasting Glucose",
+                "aliases": ["Glucose", "FBS"],
+                "value_type": "quantity",
+                "class_concept_slug": "blood-laboratory",
+                "class_concept_name": "Blood Laboratory",
+                "scope": "system",
+                "tenant_id": None,
+            }
+        ]
         # A list endpoint -> the HTTP status it fails with ("observations", "allergies", ...).
         self.fail_lists: dict[str, int] = {}
         self.requests: list[httpx.Request] = []
@@ -86,6 +103,8 @@ class FakeHA:
             limit = int(request.url.params["limit"])
             page = self.observations[offset : offset + limit]
             return httpx.Response(200, json={"items": page, "total": len(self.observations)})
+        if path == "/api/v1/biomarkers/":
+            return httpx.Response(200, json=self.biomarkers)
         if path.startswith("/api/v1/allergies/patient/"):
             return httpx.Response(200, json=self.allergies)
         if path.startswith("/api/v1/vaccines/patient/"):
@@ -157,6 +176,7 @@ class FakeHA:
                     "created_resources": {"Observation": n - 1},
                     "updated_resources": {"Observation": 1},
                     "errors": ["one refused"],
+                    "warnings": ["Skipped unsupported FHIR resource type: Device"],
                 },
             )
         for entry in bundle["entry"]:
@@ -188,6 +208,7 @@ class FakeHA:
                 "normalized_value": (quantity or {}).get("value"),
             }
             _put(self.observations, row)
+            self._biomarker(r)
         elif rtype in ("MedicationStatement", "MedicationRequest"):
             row = {
                 "id": rid,
@@ -239,6 +260,20 @@ class FakeHA:
         exam = next(e for e in self.exams if e["id"] == exam_id)
         exam.update(json.loads(request.content))
         return httpx.Response(200, json=exam)
+
+    def _biomarker(self, r: dict[str, Any]) -> None:
+        """Health Assistant's import adds a biomarker for a test name it does not know."""
+        text = (r.get("code") or {}).get("text")
+        codes = {c.get("code") for c in (r.get("code") or {}).get("coding") or []}
+        known = any(
+            b["code"] in codes or b["name"].lower() == str(text).lower() for b in self.biomarkers
+        )
+        if text and not known:
+            slug = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+            row = {"id": f"bio-{slug}", "slug": slug, "code": None, "name": text}
+            self.biomarkers.append(
+                row | {"aliases": [], "value_type": "quantity", "tenant_id": "tenant-1"}
+            )
 
 
 def _put(table: list[dict], row: dict) -> None:

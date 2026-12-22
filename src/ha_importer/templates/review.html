@@ -36,6 +36,7 @@
   <div class="{{ 'done' if upload.outcome.ok else 'problem' }}">
     <p><strong>{{ 'Imported' if upload.outcome.ok else 'Import failed' }}</strong>: {{ upload.outcome.created }} created, {{ upload.outcome.updated }} updated in the bundle import{% if upload.outcome.errors %}; {{ upload.outcome.errors|length }} errors{% endif %}.</p>
     {% for e in upload.outcome.errors %}<p class="small">{{ e }}</p>{% endfor %}
+    {% for w in upload.outcome.warnings %}<p class="small warn">Health Assistant: {{ w }}</p>{% endfor %}
     {% if upload.outcome.log %}
     <details><summary>Import log</summary><pre>{% for line in upload.outcome.log %}{{ line }}
 {% endfor %}</pre></details>
@@ -64,6 +65,9 @@
     {%- if plan.already_imported and plan.duplicates %};{% endif %}
     {%- if plan.duplicates %} {{ plan.duplicates|length }} possible duplicate{{ '' if plan.duplicates|length == 1 else 's' }} from elsewhere, unticked unless you tick {{ 'it' if plan.duplicates|length == 1 else 'them' }}{% endif %}.</p>
   {% endif %}
+  {% if plan.unlinked %}
+  <p class="small already-count">{{ plan.unlinked|length }} reading{{ '' if plan.unlinked|length == 1 else 's' }} Health Assistant would keep with no biomarker (shown on no chart or trend), unticked unless you tick {{ 'it' if plan.unlinked|length == 1 else 'them' }}.</p>
+  {% endif %}
   <table class="rows">
     <thead><tr><th></th><th>Found in</th><th>What</th><th>Value as read</th><th>In Health Assistant</th></tr></thead>
     <tbody>
@@ -89,6 +93,7 @@
       <td>
         {% if row.imported %}{{ row.destination }}{% else %}<span class="muted">not imported: {{ row.reason }}</span>{% endif %}
         {% if row.already %}<div class="already {{ 'dup' if row.duplicate else 'ours' }}">{{ row.already }}</div>{% endif %}
+        {% if row.biomarker %}<div class="biomarker{{ ' none' if row.unlinked else '' }}">{{ row.biomarker }}</div>{% endif %}
       </td>
     </tr>
     {% endfor %}

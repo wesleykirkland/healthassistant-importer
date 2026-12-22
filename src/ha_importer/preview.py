@@ -72,6 +72,10 @@ class Row:
     # be updated", or "possible duplicate: ..." with ``duplicate`` set.
     already: str = ""
     duplicate: bool = False
+    # A reading: the Health Assistant biomarker it would be linked to, or why none
+    # (``unlinked``: it would be stored but show on no chart or trend).
+    biomarker: str = ""
+    unlinked: bool = False
 
 
 @dataclass
@@ -92,6 +96,16 @@ class DocumentPlan:
         """The keys of the records that may already be in Health Assistant from
         somewhere else: left out until the person ticks them."""
         return [r.item.key for r in self.rows if r.duplicate]
+
+    @property
+    def unlinked(self) -> list[str]:
+        """The keys of the readings Health Assistant would keep with no biomarker."""
+        return [r.item.key for r in self.rows if r.unlinked]
+
+    @property
+    def left_out_at_first(self) -> list[str]:
+        """What starts unticked: possible duplicates and readings with no biomarker."""
+        return [r.item.key for r in self.rows if r.duplicate or r.unlinked]
 
     @property
     def already_imported(self) -> int:
@@ -256,6 +270,20 @@ def _mark_existing(rows: list[Row], existing: Existing, source_key: str) -> None
             row.reason = "left out: it may already be in Health Assistant (tick it to import)"
 
 
+def _mark_biomarkers(rows: list[Row], existing: Existing) -> None:
+    """Say which biomarker each reading would be linked to, or that it would get none."""
+    for row in rows:
+        if row.resource.get("resourceType") != "Observation" or row.destination == "-":
+            continue
+        found = existing.biomarker(row.resource)
+        if found is None:  # the catalog could not be read: the page says so once
+            continue
+        row.biomarker = found.text
+        row.unlinked = bool(found.problem)
+        if row.unlinked and row.reason == LEFT_OUT:
+            row.reason = "left out: it would show nowhere in Health Assistant (tick it to import)"
+
+
 def plan(
     extraction: Extraction,
     *,
@@ -279,6 +307,7 @@ def plan(
     _hold_invalid(rows, extraction.source_key)
     if existing is not None:
         _mark_existing(rows, existing, extraction.source_key)
+        _mark_biomarkers(rows, existing)
     result = DocumentPlan(extraction, rows)
     _check_patient(result, chart_birth_date, chart_confirmed)
     return result

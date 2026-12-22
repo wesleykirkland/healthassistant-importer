@@ -150,6 +150,7 @@ def test_a_partly_stored_bundle_carries_on(
     )
     assert outcome.ok
     assert outcome.errors == ["one refused"]
+    assert outcome.warnings == ["Skipped unsupported FHIR resource type: Device"]
     assert outcome.updated == 1
     assert fake.uploads
 

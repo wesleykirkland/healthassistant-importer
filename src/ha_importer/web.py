@@ -15,6 +15,7 @@ import secrets
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Annotated
+from zoneinfo import ZoneInfo
 
 import httpx
 from fastapi import APIRouter, FastAPI, File, Form, Request, UploadFile
@@ -232,12 +233,13 @@ async def read(
     uploads = [await read_upload(f, source, settings) for f in files]
     batch = Batch(secrets.token_urlsafe(12), chart, source, uploads)
     if any(u.extraction is not None for u in uploads):
-        # Read once per batch. A possible duplicate starts unticked; from here on the
+        # Read once per batch. A possible duplicate, or a reading Health Assistant would
+        # link to no biomarker, starts unticked; from here on the
         # person's ticks decide (take_choices).
-        batch.existing = Existing.load(session.ha, chart.id)
+        batch.existing = Existing.load(session.ha, chart.id, settings.zone)
         for upload, plan in zip(uploads, batch.plans(), strict=True):
             if plan is not None:
-                upload.excluded = set(plan.duplicates)
+                upload.excluded = set(plan.left_out_at_first)
     session.batches[batch.id] = batch
     return to_review(batch.id)
 
@@ -290,8 +292,9 @@ async def confirm(request: Request, batch_id: str) -> Response:
         take_choices(upload, i, form, checked)
     if form.get("action") != "import":
         return to_review(batch_id)
+    zone = shared_of(request).settings.zone
     for upload in batch.uploads:
-        import_upload(session, batch, upload)
+        import_upload(session, batch, upload, zone)
     batch.done = True
     return to_review(batch_id)
 
@@ -315,7 +318,7 @@ def take_choices(upload: Upload, i: int, form: FormData, checked: set[str]) -> N
     }
 
 
-def import_upload(session: Session, batch: Batch, upload: Upload) -> None:
+def import_upload(session: Session, batch: Batch, upload: Upload, zone: ZoneInfo) -> None:
     plan = upload.plan(batch.chart)
     if plan is None or not plan.to_import:
         return
@@ -325,4 +328,5 @@ def import_upload(session: Session, batch: Batch, upload: Upload) -> None:
         source_key=upload.extraction.source_key,
         patient_id=batch.chart.id,
         read_documents=upload.read_documents and upload.extraction.file_only,
+        zone=zone,
     )

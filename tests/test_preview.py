@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import pytest
 import samples
+from phr_sync.transform import stable_id
 
-from ha_importer import fhir, preview
+from ha_importer import existing, fhir, preview
 from ha_importer.config import Settings, Source
+from ha_importer.existing import Existing
 from ha_importer.model import Extraction, Issue, Item, PatientOnDocument
 from ha_importer.readers import read
 
@@ -227,3 +229,60 @@ def test_an_unnamed_person_and_no_birth_date() -> None:
     ]
     file_only = _extraction([item], birth_date="", file_only=True)
     assert preview.plan(file_only).warnings == []
+
+
+def test_what_health_assistant_already_has() -> None:
+    """Ours is updated (stays ticked); a possible duplicate and a reading that would
+    get no biomarker start out (the caller leaves them out), and say why."""
+    reading = _obs("laboratory", id="na", code={"text": "Sodium"}, valueQuantity={"value": 138})
+    reading["effectiveDateTime"] = "2025-01-15"
+    coded = _obs("laboratory", id="smoke", code={"text": "Smoking"}, valueCodeableConcept={})
+    med = {
+        "resourceType": "MedicationStatement",
+        "id": "m",
+        "status": "active",
+        "medicationCodeableConcept": {"text": "Trazodone 100 mg tablet"},
+    }
+    linked_only = _doc("application/pdf", None, url="Binary/elsewhere")
+    items = [
+        Item("Labs", "Sodium", "138", reading),
+        Item("History", "Smoking", "", coded),
+        Item("Medications", "Trazodone", "", med),
+        Item("Files", "Scan", "", linked_only),
+    ]
+    found = Existing(
+        observations=[{"id": stable_id(KEY, "Observation", "na")}],
+        medications=[{"id": "x", "code": {"text": "traZODone 50 MG Oral Tablet"}}],
+        events=[
+            {
+                "id": "e",
+                "event_metadata": {"phr_sync_key": stable_id(KEY, "DocumentReference", "d1")},
+            }
+        ],
+        biomarkers=[{"id": "b", "name": "Sodium", "code": None, "value_type": "quantity"}],
+    )
+    ex = _extraction(items)
+    first = preview.plan(ex, existing=found)
+    excluded = set(first.left_out_at_first)
+    assert excluded == {"Observation/smoke", "MedicationStatement/m"}
+    plan = preview.plan(ex, existing=found, excluded=excluded)
+    rows = {r.item.label: r for r in plan.rows}
+    assert rows["Sodium"].already == existing.OURS and rows["Sodium"].imported
+    assert rows["Sodium"].biomarker == "biomarker \u201cSodium\u201d (with no category)"
+    assert rows["Trazodone"].duplicate
+    assert "(traZODone 50 MG Oral Tablet)" in rows["Trazodone"].already
+    assert rows["Trazodone"].reason.startswith("left out: it may already be in Health Assistant")
+    assert rows["Smoking"].unlinked
+    assert rows["Smoking"].reason.startswith("left out: it would show nowhere")
+    assert rows["Scan"].already == ""  # no place in Health Assistant: nothing to say
+    assert (plan.already_imported, plan.duplicates, plan.unlinked) == (
+        1,
+        ["MedicationStatement/m"],
+        ["Observation/smoke"],
+    )
+    # Ticked back in by the person: imported, still marked.
+    ticked = preview.plan(ex, existing=found)
+    assert {r.item.label for r in ticked.to_import} == {"Sodium", "Smoking", "Trazodone"}
+    # The catalog could not be read: no biomarker note.
+    unknown = preview.plan(ex, existing=Existing(unknown={"biomarkers"}))
+    assert all(r.biomarker == "" for r in unknown.rows)

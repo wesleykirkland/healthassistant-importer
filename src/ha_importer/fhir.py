@@ -95,6 +95,68 @@ def us_datetime(date: str, time: str, zone: ZoneInfo) -> str:
     return ""
 
 
+# dateTime fields that may hold a bare date. Health Assistant reads a bare date as
+# midnight UTC, which is the evening before in the Americas: a visit's readings and
+# events then show on the previous day. (Encounter.period.start is kept as a date
+# there, but from the same parse, so it moves too.)
+_DATE_FIELDS = (
+    "effectiveDateTime",
+    "issued",
+    "onsetDateTime",
+    "abatementDateTime",
+    "recordedDate",
+    "dateAsserted",
+    "performedDateTime",
+    "authoredOn",
+    "occurrenceDateTime",
+    "date",
+)
+_PERIODS = ("period", "effectivePeriod", "performedPeriod")
+_BARE_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+# document_reference() writes a bare day as UTC midnight (its date is an instant).
+_UTC_MIDNIGHT = re.compile(r"^(\d{4}-\d{2}-\d{2})T00:00:00(?:\.0+)?Z$")
+
+
+def local_day(day: str, zone: ZoneInfo) -> str:
+    """YYYY-MM-DD -> the start of that day in ``zone`` ("2025-01-15T00:00:00-05:00")."""
+    return datetime.fromisoformat(day).replace(tzinfo=zone).isoformat()
+
+
+def _localized(value: Any, zone: ZoneInfo, *, instant: bool = False) -> Any:
+    if not isinstance(value, str):
+        return value
+    if _BARE_DATE.match(value):
+        return local_day(value, zone)
+    if instant and (m := _UTC_MIDNIGHT.match(value)):
+        return local_day(m[1], zone)
+    return value
+
+
+def _localize_period(period: Any, zone: ZoneInfo) -> None:
+    if not isinstance(period, dict):
+        return
+    for end in ("start", "end"):
+        if end in period:
+            period[end] = _localized(period[end], zone)
+
+
+def _localize_one(resource: dict[str, Any], zone: ZoneInfo) -> None:
+    instant = resource.get("resourceType") == "DocumentReference"
+    for name in _DATE_FIELDS:
+        if name in resource:
+            resource[name] = _localized(resource[name], zone, instant=instant and name == "date")
+    for name in _PERIODS:
+        _localize_period(resource.get(name), zone)
+
+
+def localize_dates(resources: list[dict[str, Any]], zone: ZoneInfo) -> list[dict[str, Any]]:
+    """The resources with each bare date (a day, no time) as the start of that day in
+    ``zone``, so Health Assistant keeps it on the same day. Changes them in place."""
+    for r in resources:
+        _localize_one(r, zone)
+    return resources
+
+
 def split_credentials(name: str) -> tuple[str, list[str]]:
     """("Alex Rivera MD") -> ("Alex Rivera", ["MD"])."""
     match = _CREDENTIALS.search(name)
