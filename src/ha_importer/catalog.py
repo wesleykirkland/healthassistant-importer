@@ -257,6 +257,9 @@ class _Planner:
     merged_away: set[str] = field(default_factory=set)
     unfit: set[str] = field(default_factory=set)  # named as a test, in other units
     uncoded: dict[str, Row] = field(default_factory=dict)  # coded in this plan: as it was
+    # A merge target's name: its group's plain test, not its own method's ("Albumin",
+    # not "Albumin (BCG)", when the method-less albumin merges into it).
+    group_names: dict[str, str] = field(default_factory=dict)
 
     def run(self) -> None:
         # A household biomarker named as one of the importer's tests is first given
@@ -273,7 +276,9 @@ class _Planner:
         self._merges()
         self._moot_codes()
         kept = [r for r in tenant if r.id in self.terms and r.id not in self.merged_away]
-        for row, name in _final_names(kept, self.rows, self.terms).items():
+        # A biomarker merged away gives up its name (the target may take it).
+        remaining = [r for r in self.rows if r.id not in self.merged_away]
+        for row, name in _final_names(kept, remaining, self.terms, self.group_names).items():
             self._rename(row, name)
         for row in kept:
             self._categorize(row)
@@ -381,8 +386,31 @@ class _Planner:
             if row.id in self.terms:
                 groups[rules.same_test_key(self.terms[row.id], row.value_type)].append(row)
         for group in groups.values():
-            if len(group) > 1 and any(r.tenant for r in group):
-                self._merge_group(group)
+            for cluster in self._same_method(group):
+                if len(cluster) > 1 and any(r.tenant for r in cluster):
+                    self._merge_group(cluster)
+
+    def _same_method(self, group: list[Row]) -> list[list[Row]]:
+        """Split one analyte's biomarkers by LOINC method: a method can be the whole
+        difference (an aerobic and an anaerobic culture, eGFR from creatinine or from
+        cystatin C, a measured and a calculated body surface), so only the same method
+        merges. One exception: the method-less code joins a single chemistry assay's
+        (albumin, and albumin by bromocresol green), and nothing else."""
+        by_method: dict[str, list[Row]] = defaultdict(list)
+        for row in group:
+            by_method[self.terms[row.id].method].append(row)
+        plain = by_method.pop("", [])
+        clusters = list(by_method.values())
+        if plain and len(clusters) == 1 and all(self._assay(r) for r in clusters[0]):
+            clusters[0] = plain + clusters[0]
+        elif plain:
+            clusters.append(plain)
+        return clusters
+
+    def _assay(self, row: Row) -> bool:
+        """A chemistry test whose method is how the lab measured it, not a formula."""
+        term = self.terms[row.id]
+        return term.klass == "CHEM" and not _formula(term)
 
     def _target(self, group: list[Row]) -> Row:
         """The household biomarker the others merge into: the one with the most
@@ -420,6 +448,9 @@ class _Planner:
             target = self._target(tenant)
         else:
             return
+        plain = [r for r in group if not self.terms[r.id].method]
+        if plain and self.terms[target.id].method:
+            self.group_names[target.id] = rules.good_name(self.terms[self._target(plain).id])
         for dup in tenant:
             if dup is not target:
                 self.merged_away.add(dup.id)
@@ -434,9 +465,6 @@ class _Planner:
             t_term.component
         ) != fold(t_term.component)
         warnings = []
-        formulas = _formula(d_term) or _formula(t_term)
-        if formulas and d_term.method != t_term.method:
-            warnings.append("calculated by different formulas: their values are not comparable")
         if not same_units:
             warnings.append(f"units differ: {', '.join(sorted(units))}")
         if self.readings.nameless[dup.id]:
@@ -673,11 +701,18 @@ def _same_test_why(dup: Term, target: Term) -> str:
     return why
 
 
-def _final_names(kept: list[Row], rows: list[Row], terms: dict[str, Term]) -> dict[Row, str]:
+def _final_names(
+    kept: list[Row],
+    rows: list[Row],
+    terms: dict[str, Term],
+    group_names: dict[str, str] | None = None,
+) -> dict[Row, str]:
     """The name each kept household biomarker should have, made distinct from every
     other biomarker's (a system one, or another household one): two "Sodium"s, one
-    on serum and one on blood, become "Sodium" and "Sodium (blood)"."""
-    wanted = {r: rules.good_name(terms[r.id]) for r in kept}
+    on serum and one on blood, become "Sodium" and "Sodium (blood)". A merge target
+    takes its group's plain name (``group_names``)."""
+    names = group_names or {}
+    wanted = {r: names.get(r.id) or rules.good_name(terms[r.id]) for r in kept}
     taken: dict[str, str] = {fold(r.name): r.id for r in rows if not r.tenant}
     for r in rows:
         if r.tenant and r not in wanted:

@@ -34,3 +34,7 @@
 "718-7","Hemoglobin","MCnc","Pt","Bld","Qn","","HEM/BC","9.1","ACTIVE","","1","Hgb Bld-mCnc","Hemoglobin in blood (synthetic test row)","g/dL","8","Hemoglobin [Mass/Vol]"
 "777-3","Platelets","NCnc","Pt","Bld","Qn","Automated count","HEM/BC","9.1","ACTIVE","","1","Platelet # Bld Auto","Platelets in blood (synthetic test row)","10*3/uL","9","Platelets [#/Vol]"
 "1-8","Old analyte","MCnc","Pt","Ser/Plas","Qn","","CHEM","9.0","DEPRECATED","","1","Old","Old test (synthetic test row)","","0",""
+"634-6","Bacteria identified","Prid","Pt","XXX","Nom","Aerobic culture","MICRO","9.1","ACTIVE","","1","Bacteria XXX Aerobe Cult","Aerobic culture (synthetic test row)","","300","Bacteria identified Aerobic culture"
+"635-3","Bacteria identified","Prid","Pt","XXX","Nom","Anaerobic culture","MICRO","9.1","ACTIVE","","1","Bacteria XXX Anaerobe Cult","Anaerobic culture (synthetic test row)","","400","Bacteria identified Anaerobic culture"
+"8277-6","Body surface area","Area","Pt","^Patient","Qn","","BDYSURF.ATOM","9.1","ACTIVE","","2","BSA","Body surface area (synthetic test row)","m2","500","Body surface area"
+"3139-3","Body surface area","Area","Pt","^Patient","Qn","Measured","BDYSURF.ATOM","9.1","ACTIVE","","2","BSA Measured","Body surface area measured (synthetic test row)","m2","0","Body surface area Measured"

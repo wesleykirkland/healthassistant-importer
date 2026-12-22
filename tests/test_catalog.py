@@ -146,15 +146,39 @@ def test_merges_that_are_not_ticked(table: loinc.Table) -> None:
         obs("t7", "ALP"),
     ]
     merges = {c.biomarker: c for c in by_kind(catalog.plan(rows, readings, table), "merge")}
-    assert set(merges) == {"t2", "t4", "t6", "t8"}
+    # not t5/t6: eGFR by two formulas are different tests, never merged
+    assert set(merges) == {"t2", "t4", "t8"}
     assert merges["t2"].warnings == ["units differ: g/L, g/dL"]
     assert merges["t4"].warnings == ["LOINC names these apart: Bicarbonate / Carbon dioxide"]
-    assert merges["t6"].warnings == [
-        "calculated by different formulas: their values are not comparable"
-    ]
     assert "1 of its readings have no name" in merges["t8"].warnings[0]
     assert not any(c.apply for c in merges.values())
     assert merges["t4"].target == "t3"  # LOINC's more common code
+
+
+def test_a_method_can_be_the_whole_difference(table: loinc.Table) -> None:
+    """Only the same LOINC method merges: an aerobic and an anaerobic culture are two
+    tests, and so are a measured and a calculated body surface; the method-less code
+    joins a single chemistry assay's only."""
+    rows = [
+        bio("t1", "culture, aerobic", "634-6"),
+        bio("t2", "culture, anaerobic", "635-3"),
+        bio("t3", "BSA", "8277-6"),
+        bio("t4", "BSA Measured", "3139-3"),
+    ]
+    readings = [obs("t1", "culture, aerobic"), obs("t3", "BSA"), obs("t4", "BSA Measured")]
+    assert by_kind(catalog.plan(rows, readings, table), "merge") == []
+
+
+def test_a_merge_target_takes_the_plain_name(table: loinc.Table) -> None:
+    """The method-less albumin merges into the BCG one that has more readings, and the
+    kept biomarker is named "Albumin", not after its method."""
+    rows = [bio("t1", "alb", "61151-7"), bio("t2", "Albumin", "1751-7")]
+    readings = [obs("t1", "alb"), obs("t1", "alb"), obs("t2", "Albumin")]
+    p = catalog.plan(rows, readings, table, CONCEPTS)
+    (merge,) = by_kind(p, "merge")
+    assert (merge.biomarker, merge.target) == ("t2", "t1")
+    (rename,) = by_kind(p, "rename")
+    assert (rename.biomarker, rename.name) == ("t1", "Albumin")
 
 
 def test_system_biomarkers_are_never_changed_or_merged_into(table: loinc.Table) -> None:
