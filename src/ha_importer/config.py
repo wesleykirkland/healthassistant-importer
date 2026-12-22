@@ -2,7 +2,9 @@
 
 Read from a TOML file (``--config``, else ``HA_IMPORTER_CONFIG``, else
 ``~/.config/healthassistant-importer/config.toml``); a few values can come from the
-environment instead, so the image needs no file for a first run.
+environment instead (HA_URL, HA_HOST, HA_IMPORTER_TIMEZONE, HA_IMPORTER_ALLOWED_HOSTS,
+HA_IMPORTER_MAX_UPLOAD_MB, HA_IMPORTER_LOINC), so the image needs no file for a first
+run.
 
     ha_url = "https://health.example.org"
     timezone = "America/New_York"
@@ -128,6 +130,18 @@ def _hosts(raw: Any, problems: list[str]) -> tuple[str, ...]:
     return tuple(raw)
 
 
+def _max_upload_mb(env_value: str | None, data: dict[str, Any], problems: list[str]) -> int:
+    """HA_IMPORTER_MAX_UPLOAD_MB (digits), else the file's max_upload_mb (an integer)."""
+    raw: Any = data.get("max_upload_mb", Settings.max_upload_mb)
+    if env_value and env_value.strip():
+        text = env_value.strip()
+        raw = int(text) if text.isascii() and text.isdigit() else text
+    if isinstance(raw, bool) or not isinstance(raw, int) or raw < 1:
+        problems.append("max_upload_mb: expected a whole number of megabytes, at least 1")
+        return Settings.max_upload_mb
+    return raw
+
+
 def parse(data: dict[str, Any], env: dict[str, str] | None = None) -> Settings:
     """Settings from a parsed config file, with the environment's overrides."""
     e = os.environ if env is None else env
@@ -149,10 +163,7 @@ def parse(data: dict[str, Any], env: dict[str, str] | None = None) -> Settings:
     timezone = _zone(str(e.get("HA_IMPORTER_TIMEZONE") or data.get("timezone") or ""), problems)
     hosts_raw = e.get("HA_IMPORTER_ALLOWED_HOSTS") or data.get("allowed_hosts")
     hosts = _hosts(hosts_raw, problems) if hosts_raw is not None else Settings.allowed_hosts
-    max_mb = data.get("max_upload_mb", Settings.max_upload_mb)
-    if isinstance(max_mb, bool) or not isinstance(max_mb, int) or max_mb < 1:
-        problems.append("max_upload_mb: expected a whole number of megabytes, at least 1")
-        max_mb = Settings.max_upload_mb
+    max_mb = _max_upload_mb(e.get("HA_IMPORTER_MAX_UPLOAD_MB"), data, problems)
     sources = _sources(data.get("source"), problems)
     loinc_table = e.get("HA_IMPORTER_LOINC") or data.get("loinc_table") or ""
     if not isinstance(loinc_table, str):

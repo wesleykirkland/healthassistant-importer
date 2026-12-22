@@ -47,10 +47,16 @@ def test_the_environment_overrides_the_file() -> None:
         "HA_HOST": "ha.internal.test",
         "HA_IMPORTER_TIMEZONE": "Europe/Paris",
         "HA_IMPORTER_ALLOWED_HOSTS": "localhost, importer.example.test",
+        "HA_IMPORTER_MAX_UPLOAD_MB": " 120 ",
         "HA_IMPORTER_LOINC": "/config/loinc.sqlite",
     }
     settings = config.parse(
-        {"ha_url": "http://other.example.test", "loinc_table": "/elsewhere.sqlite"}, env
+        {
+            "ha_url": "http://other.example.test",
+            "max_upload_mb": 5,
+            "loinc_table": "/elsewhere.sqlite",
+        },
+        env,
     )
     assert settings.ha_url == "http://ha.example.test"
     assert settings.ha_host == "ha.internal.test"
@@ -58,7 +64,25 @@ def test_the_environment_overrides_the_file() -> None:
     assert config.parse({"ha_url": "http://ha.example.test"}, {}).ha_web == "http://ha.example.test"
     assert settings.timezone == "Europe/Paris"
     assert settings.allowed_hosts == ("localhost", "importer.example.test")
+    assert settings.max_upload_mb == 120
     assert settings.loinc_table == "/config/loinc.sqlite"
+
+
+def test_an_empty_variable_leaves_the_file_alone() -> None:
+    env = {"HA_HOST": "", "HA_IMPORTER_TIMEZONE": "", "HA_IMPORTER_MAX_UPLOAD_MB": " "}
+    data = {"ha_host": "ha.internal.test", "timezone": "Europe/Paris", "max_upload_mb": 5}
+    settings = config.parse(data, env)
+    assert (settings.ha_host, settings.timezone, settings.max_upload_mb) == (
+        "ha.internal.test",
+        "Europe/Paris",
+        5,
+    )
+
+
+@pytest.mark.parametrize("value", ["0", "-5", "5.5", "five", "\uff15"])
+def test_a_bad_max_upload_mb_in_the_environment(value: str) -> None:
+    with pytest.raises(ConfigError, match="max_upload_mb: expected a whole number"):
+        config.parse({}, {"HA_IMPORTER_MAX_UPLOAD_MB": value})
 
 
 def test_parse_reads_os_environ_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
