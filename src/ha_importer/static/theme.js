@@ -10,13 +10,13 @@
   var system = window.matchMedia("(prefers-color-scheme: dark)");
 
   function saved() {
+    var value = null;
     try {
-      var value = localStorage.getItem(KEY);
-      return value === "light" || value === "dark" ? value : null;
+      value = localStorage.getItem(KEY);
     } catch (e) {
       // Storage blocked (private mode, a policy): no saved choice, follow the system.
-      return null;
     }
+    return value === "light" || value === "dark" ? value : null;
   }
 
   function store(value) {

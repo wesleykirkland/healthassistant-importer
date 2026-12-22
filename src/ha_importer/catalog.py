@@ -85,6 +85,11 @@ class Row:
     def has_range(self) -> bool:
         return bool(self.ranges) or self.has_default
 
+    def coded(self, code: str) -> Row:
+        """This entry with a LOINC code."""
+        values = {f.name: getattr(self, f.name) for f in fields(self)}
+        return Row(**{**values, "code": code, "coding_system": "loinc"})
+
     @classmethod
     def of(cls, raw: dict[str, Any]) -> Row:
         return cls(
@@ -365,8 +370,7 @@ class _Planner:
             )
         )
         self.uncoded[row.id] = row
-        coded: Row = replace(row, code=test.loinc or "", coding_system="loinc")
-        return coded
+        return row.coded(test.loinc or "")
 
     def _leave(self, row: Row) -> None:
         if row.id in self.unfit:
