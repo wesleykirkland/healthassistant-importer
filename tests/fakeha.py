@@ -25,6 +25,19 @@ CONCEPTS = {
     "pathology": "Pathology",
 }
 BIOMARKER_CLASSES = ("blood-laboratory", "vital-signs")
+QUANTITY_TYPES = {
+    "MASS_CONCENTRATION",
+    "MOLAR_CONCENTRATION",
+    "NUMBER_CONCENTRATION",
+    "PERCENTAGE",
+    "PRESSURE",
+    "VOLUME",
+    "MASS",
+    "TIME",
+    "RATIO",
+    "TEMPERATURE",
+    "OTHER",
+}
 # Health Assistant's unit table (a few), as GET /biomarkers/units lists it.
 UNITS = [
     {"id": f"unit-{n}", "symbol": symbol, "name": symbol, "quantity_type": "x"}
@@ -358,6 +371,8 @@ class FakeHA:
         body = json.loads(request.content) if request.content else {}
         if not rest:
             return self._create(body)
+        if rest == "units":
+            return self._unit(body)
         bid, _, action = rest.partition("/")
         row = self._row(bid)
         if row is None:
@@ -406,6 +421,20 @@ class FakeHA:
         row.update(body)
         self.biomarkers.append(row)
         return httpx.Response(201, json=row)
+
+    def _unit(self, body: dict) -> httpx.Response:
+        """As 0.17.1: an exact symbol taken is a 400, a quantity type that is not one
+        of its enum's (its own default, "other", included) a 500."""
+        failed = self._write_fails("units")
+        if failed is not None:
+            return failed
+        if any(u["symbol"] == body["symbol"] for u in self.units):
+            return httpx.Response(400, json={"detail": "Unit symbol already exists"})
+        if body.get("quantity_type", "other") not in QUANTITY_TYPES:
+            return httpx.Response(500, json={"detail": "internal error"})
+        made = {"id": f"unit-{len(self.units)}", **body}
+        self.units.append(made)
+        return httpx.Response(200, json=made)
 
     def _remap(self, bid: str, pattern: str) -> httpx.Response:
         """Unlinked readings whose name matches ``pattern`` as SQL ILIKE does."""

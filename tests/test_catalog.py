@@ -319,6 +319,7 @@ def test_ranges(table: loinc.Table) -> None:
         bio("t6", "Creatinine", "2160-0", value_type="string"),
         bio("t7", "Potassium", "2823-3"),
         bio("t8", "Calcium", "17861-6"),
+        bio("t9", "INR", "6301-6"),
         bio("s1", "Fasting Glucose", "2345-7", tenant=False),
     ]
     rows[3]["reference_ranges"] = [{"low": 70, "high": 99, "unit_id": "unit-mg"}]
@@ -347,10 +348,11 @@ def test_ranges(table: loinc.Table) -> None:
         ranged(obs("t7", "K", unit="mEq/L"), 3.5, 5.1),  # a unit HA does not know
         ranged(obs("t8", "Calcium", unit="mg/dL"), 8.6, 10.3),  # a global min/max
         obs("t2", "Sodium", unit="mmol/L"),  # printed no range
+        ranged(obs("t9", "INR", unit=""), 0.8, 1.2),  # printed with no unit
     ]
     p = catalog.plan(rows, readings, table, CONCEPTS, units)
     got = {c.biomarker: c for c in by_kind(p, "range")}
-    assert set(got) == {"t1", "t3", "t5"}
+    assert set(got) == {"t1", "t3", "t5", "t7"}
     t1 = got["t1"]
     assert t1.apply
     assert (t1.low, t1.high, t1.range_text, t1.unit, t1.unit_id, t1.sex) == (
@@ -374,9 +376,11 @@ def test_ranges(table: loinc.Table) -> None:
     assert t3.warnings == ["2 of its readings printed another range"]
     assert (t3.low, t3.high) == (3.5, 5.0)
     assert (got["t5"].range_text, got["t5"].low) == ("Negative", None)
-    assert p.left_alone[
-        "readings print a range, in a unit Health Assistant does not know: no range"
-    ] == ["Potassium (LOINC 2823-3) (mEq/L)"]
+    # a unit Health Assistant does not know: planned, the unit added on apply
+    t7 = got["t7"]
+    assert (t7.apply, t7.unit, t7.unit_id) == (True, "mEq/L", "")
+    assert t7.why.endswith("; adds the unit \u201cmEq/L\u201d to Health Assistant")
+    assert p.left_alone["readings print a range with no unit: no range"] == ["INR (LOINC 6301-6)"]
 
 
 def test_relinks(table: loinc.Table) -> None:
@@ -780,6 +784,74 @@ def test_apply_ranges(fake: FakeHA, ha: HealthAssistant, table: loinc.Table) -> 
     rows["t2"]["name"] = "renamed"
     (late,) = [r for r in catalog.apply(ha, changes) if r.change.biomarker == "t2"]
     assert late.outcome == "stale"
+
+
+def test_apply_adds_the_unit_a_range_needs(
+    fake: FakeHA, ha: HealthAssistant, table: loinc.Table
+) -> None:
+    fake.units = [u for u in fake.units if u["symbol"] not in ("mEq/L", "U/L")]
+    fake.biomarkers = [
+        bio("t1", "K", "2823-3"),
+        bio("t2", "Sodium", "2951-2"),
+        bio("t3", "ALP", "6768-6"),
+    ]
+    fake.observations = [
+        ranged(obs("t1", "K", unit="mEq/L"), 3.5, 5.1),
+        ranged(obs("t2", "Sodium", unit="MEQ/L"), 135, 145),  # the same unit, by then
+        ranged(obs("t3", "ALP", unit="U/L"), 40, 129),
+    ]
+    changes = [c for c in _plan(fake, ha, table) if c.kind == "range"]
+    assert {c.unit_id for c in changes} == {""}
+    fake.fail_writes = {"units": 400}  # as 0.17.1: its seed-provenance write fails
+    results = {r.change.biomarker: (r.outcome, r.detail) for r in catalog.apply(ha, changes)}
+    assert results["t1"] == ("failed", "Health Assistant unit \u201cmEq/L\u201d: HTTP 400")
+    fake.fail_writes = {}
+    results = {r.change.biomarker: r.outcome for r in catalog.apply(ha, changes)}
+    assert results == {"t1": "done", "t2": "done", "t3": "done"}
+    made = {u["symbol"]: u for u in fake.units if u["symbol"] in ("mEq/L", "U/L")}
+    assert made["mEq/L"] | {"id": ""} == {
+        "id": "",
+        "symbol": "mEq/L",
+        "name": "Milliequivalents per liter",
+        "quantity_type": "OTHER",
+    }
+    assert made["U/L"]["name"] == "Units per liter"
+    assert len([u for u in fake.units if u["symbol"].lower() == "meq/l"]) == 1
+    rows = {b["id"]: b for b in fake.biomarkers}
+    assert rows["t2"]["reference_ranges"][0]["unit_id"] == made["mEq/L"]["id"]
+
+
+def test_new_units() -> None:
+    def new(unit: str) -> dict[str, str] | None:
+        return ranges.new_unit(ranges.Printed(1, 2, unit=unit))
+
+    assert new("") is None
+    assert new("NG/mL") == {
+        "symbol": "ng/mL",
+        "name": "Nanograms per milliliter",
+        "quantity_type": "MASS_CONCENTRATION",
+    }
+    kinds = {
+        u: (new(u) or {})["quantity_type"]
+        for u in ("%", "nmol/L", "K/uL", "10^3/mm^3", "mmHg", "Deg F", "fL", "pg", "seconds")
+    }
+    assert kinds == {
+        "%": "PERCENTAGE",
+        "nmol/L": "MOLAR_CONCENTRATION",
+        "K/uL": "NUMBER_CONCENTRATION",
+        "10^3/mm^3": "NUMBER_CONCENTRATION",
+        "mmHg": "PRESSURE",
+        "Deg F": "TEMPERATURE",
+        "fL": "VOLUME",
+        "pg": "MASS",
+        "seconds": "TIME",
+    }
+    assert new("mg/g") == {
+        "symbol": "mg/g",
+        "name": "Milligrams per gram",
+        "quantity_type": "RATIO",
+    }
+    assert new("zorks") == {"symbol": "zorks", "name": "zorks", "quantity_type": "OTHER"}
 
 
 def test_reading_units(fake: FakeHA, ha: HealthAssistant) -> None:

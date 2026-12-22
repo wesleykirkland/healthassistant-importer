@@ -11,13 +11,15 @@ two, so a reading entered by hand, or charted against the biomarker, has no rang
 The importer gives such a biomarker one stratified row from a printed range: low and
 high (or the text alone, "<5", "Negative", when the lab printed no bounds), in the
 unit the reading was printed in (Health Assistant matches a row to a reading by unit
-id; a unit it does not know gets no row), for one sex only when the range itself says
-so (FHIR ``appliesTo``; never inferred from the patient), with no age bounds. The
+id, so a unit it does not know is added to it first: ``new_unit``), for one sex only
+when the range itself says so (FHIR ``appliesTo``; never inferred from the patient),
+with no age bounds. The
 global min/max is left alone: it has no unit to be read in.
 """
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -168,3 +170,69 @@ def unit_id(p: Printed, ids: dict[str, str]) -> str:
         if symbol and symbol.lower() in ids:
             return ids[symbol.lower()]
     return ""
+
+
+# Health Assistant's names for the units a lab prints, by UCUM code; one it lacks is
+# added with its symbol as its name, as Health Assistant names those it adds itself.
+_UNIT_NAMES = {
+    "U/L": "Units per liter",
+    "[IU]/L": "International units per liter",
+    "m[IU]/mL": "Milli-international units per milliliter",
+    "u[IU]/mL": "Micro-international units per milliliter",
+    "meq/L": "Milliequivalents per liter",
+    "g/dL": "Grams per deciliter",
+    "mg/L": "Milligrams per liter",
+    "ug/dL": "Micrograms per deciliter",
+    "ug/L": "Micrograms per liter",
+    "ng/mL": "Nanograms per milliliter",
+    "ng/dL": "Nanograms per deciliter",
+    "pg/mL": "Picograms per milliliter",
+    "nmol/L": "Nanomoles per liter",
+    "pmol/L": "Picomoles per liter",
+    "10*3/uL": "Thousand per microliter",
+    "10*3/mm3": "Thousand per cubic millimeter",
+    "10*6/uL": "Million per microliter",
+    "10*12/L": "Trillion cells per liter",
+    "fL": "Femtoliters",
+    "um3": "Cubic micrometers",
+    "pg": "Picograms",
+    "s": "Seconds",
+    "mm[Hg]": "Millimeters of mercury",
+    "Cel": "Degrees Celsius",
+    "[degF]": "Degrees Fahrenheit",
+    "mg/g": "Milligrams per gram",
+    "mL/min/1.(73.m2)": "Milliliters per minute per 1.73 m\u00b2",
+    "{ratio}": "Ratio",
+    "/min": "Per minute",
+    "{beats}/min": "Beats per minute",
+    "cm": "Centimeters",
+    "mm/h": "Millimeters per hour",
+}
+_KINDS = (
+    (re.compile(r"^%$"), "PERCENTAGE"),
+    (re.compile(r"mol/"), "MOLAR_CONCENTRATION"),
+    (re.compile(r"^[munpk]?g/[dm]?L$"), "MASS_CONCENTRATION"),
+    (re.compile(r"^(10\*\d+)?/(u|m)?L$|^10\*\d+/mm3$"), "NUMBER_CONCENTRATION"),
+    (re.compile(r"^(mm\[Hg\]|kPa)$"), "PRESSURE"),
+    (re.compile(r"^(Cel|\[degF\])$"), "TEMPERATURE"),
+    (re.compile(r"^([munf]?L|um3)$"), "VOLUME"),
+    (re.compile(r"^[munpk]?g$"), "MASS"),
+    (re.compile(r"^(s|min|h|d|ms)$"), "TIME"),
+    (re.compile(r"^(\{ratio\}|mg/g)$"), "RATIO"),
+)
+
+
+def new_unit(p: Printed) -> dict[str, str] | None:
+    """The unit to add to Health Assistant for a range printed in one it lacks, as
+    ``POST /biomarkers/units`` takes it; ``None`` when no unit was printed. Its symbol
+    is the reading's unit (Health Assistant links a reading to the unit whose symbol
+    it is, case aside), in the importer's spelling when that differs only in case
+    ("NG/mL" -> "ng/mL")."""
+    printed = p.unit.strip()
+    if not printed:
+        return None
+    code = p.ucum or ucum_of(printed)
+    known = codes.UNITS.get(codes.norm_unit(printed))
+    symbol = known.display if known and known.display.lower() == printed.lower() else printed
+    kind = next((k for rx, k in _KINDS if rx.search(code)), "OTHER")
+    return {"symbol": symbol, "name": _UNIT_NAMES.get(code, symbol), "quantity_type": kind}

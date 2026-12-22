@@ -82,7 +82,11 @@ With it:
   or the text alone such as "Negative", in the reading's unit; for one sex only when
   the range itself says so; no age bounds), so a reading entered later, or charted
   against it, has one too. The lab's printed range still wins for its own readings. A
-  unit Health Assistant does not know gets no row, with a warning. The confirmation
+  unit Health Assistant does not know is added to it first (`POST /biomarkers/units`,
+  named and typed: "mEq/L", *Milliequivalents per liter*), so the range has a unit to
+  be matched by; if Health Assistant refuses (0.17.1 does), that range gets no row,
+  with a warning. `catalog plan` plans such ranges too, saying which unit each adds,
+  and `catalog apply` adds the unit before the range. The confirmation
   screen says which ("new biomarker “Calcium, corrected for albumin” (in Blood
   Laboratory), created by the importer, range 8.4-10.2 mg/dL from this report"). If
   that fails, Health Assistant makes its own, as it would have, the result says so,

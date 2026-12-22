@@ -264,19 +264,20 @@ def _range(
     """The new biomarker's own range, from the reading's printed one (see
     ha_importer.ranges); a warning when it cannot be added."""
     assert p.range is not None
-    unit_id = ranges.unit_id(p.range, units)
     shown = p.range.shown()
     name = str(made.get("name") or p.name)
-    if not unit_id:
-        why = f"Health Assistant has no unit \u201c{p.range.unit}\u201d"
+    known = bool(ranges.unit_id(p.range, units))
+    try:
+        unit_id = catalog.ensure_unit(ha, units, p.range)
+        if not known:
+            symbol = (ranges.new_unit(p.range) or {}).get("symbol", p.range.unit)
+            outcome.prepared.append(f"added unit \u201c{symbol}\u201d to Health Assistant")
+        catalog.add_range(ha, str(made["id"]), p.range.body(unit_id))
+    except SyncError as exc:
+        why = str(exc)
     else:
-        try:
-            catalog.add_range(ha, str(made["id"]), p.range.body(unit_id))
-        except SyncError as exc:
-            why = str(exc)
-        else:
-            outcome.prepared.append(f"range {shown} for \u201c{name}\u201d, from this report")
-            return "ranged"
+        outcome.prepared.append(f"range {shown} for \u201c{name}\u201d, from this report")
+        return "ranged"
     outcome.warnings.append(f"range {shown} not added to \u201c{name}\u201d ({why})")
     return "range_failed"
 

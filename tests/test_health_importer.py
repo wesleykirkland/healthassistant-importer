@@ -245,8 +245,8 @@ def test_preparing_biomarkers_when_the_catalog_cannot_be_read(
 
 
 def test_a_new_biomarker_gets_the_printed_range(settings: Settings, fake: FakeHA) -> None:
-    """One row from the reading's printed range, in its unit; a unit Health Assistant
-    does not know, or a refused write, is a warning (the import goes on)."""
+    """One row from the reading's printed range, in its unit (added to Health
+    Assistant when it has none); a refused write is a warning (the import goes on)."""
     ha = _signed_in(settings, fake)
     calcium = ranges.Printed(8.4, 10.2, "", "mg/dL", "mg/dL")
     prepare = [
@@ -262,7 +262,7 @@ def test_a_new_biomarker_gets_the_printed_range(settings: Settings, fake: FakeHA
         ),
         existing.Prepare("2823-3", "K", "Potassium", range=ranges.Printed(3.5, 5.1, unit="mmol/L")),
     ]
-    fake.fail_writes = {f"reference-ranges:{_made_id('potassium')}": 403}
+    fake.fail_writes = {f"reference-ranges:{_made_id('potassium')}": 403, "units": 400}
     outcome = importer.run(ha, [], source_key="k", patient_id=PATIENT_ID, prepare=prepare)
     assert outcome.prepared == [
         "created biomarker \u201cCalcium, corrected for albumin\u201d for "
@@ -272,8 +272,8 @@ def test_a_new_biomarker_gets_the_printed_range(settings: Settings, fake: FakeHA
         "created biomarker \u201cPotassium\u201d for \u201cK\u201d",
     ]
     assert outcome.warnings == [
-        "range Negative zorks not added to \u201cCreatinine\u201d (Health Assistant has no unit "
-        "\u201czorks\u201d)",
+        "range Negative zorks not added to \u201cCreatinine\u201d (Health Assistant unit "
+        "\u201czorks\u201d: HTTP 400)",
         "range 3.5-5.1 mmol/L not added to \u201cPotassium\u201d "
         "(Health Assistant reference range: HTTP 403)",
     ]
@@ -282,6 +282,23 @@ def test_a_new_biomarker_gets_the_printed_range(settings: Settings, fake: FakeHA
     assert (row["low"], row["high"], row["unit_id"], row["sex"]) == (8.4, 10.2, "unit-0", None)
     # the global min/max (no unit) is left alone
     assert rows["Calcium, corrected for albumin"].get("reference_range_min") is None
+
+
+def test_a_range_in_a_unit_health_assistant_lacks_adds_it(settings: Settings, fake: FakeHA) -> None:
+    ha = _signed_in(settings, fake)
+    psa = ranges.Printed(0.0, 4.0, "", "NG/mL")
+    prepare = [
+        existing.Prepare("2857-1", "PSA", "Prostate specific Ag", range=psa),
+        existing.Prepare("6301-6", "INR", "INR", range=ranges.Printed(0.8, 1.2)),
+    ]
+    outcome = importer.run(ha, [], source_key="k", patient_id=PATIENT_ID, prepare=prepare)
+    assert outcome.warnings == [
+        "range 0.8-1.2 not added to \u201cINR\u201d (no unit was printed with the range)"
+    ]
+    assert "added unit \u201cng/mL\u201d to Health Assistant" in outcome.prepared
+    unit = next(u for u in fake.units if u["symbol"] == "ng/mL")
+    (row,) = next(b for b in fake.biomarkers if b["code"] == "2857-1")["reference_ranges"]
+    assert row["unit_id"] == unit["id"]
 
 
 def _made_id(slug: str) -> str:

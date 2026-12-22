@@ -222,7 +222,8 @@ class Change:
     sex: str = ""
 
     def printed(self) -> ranges.Printed:
-        return ranges.Printed(self.low, self.high, self.range_text, self.unit, sex=self.sex)
+        code = ranges.ucum_of(self.unit)
+        return ranges.Printed(self.low, self.high, self.range_text, self.unit, code, self.sex)
 
 
 @dataclass
@@ -562,10 +563,8 @@ class _Planner:
         day, chosen = in_unit[0]
         was = self.uncoded.get(row.id, row)  # applied first: as it is now
         unit_id = ranges.unit_id(chosen, self.units)
-        if not unit_id:
-            self.left[
-                "readings print a range, in a unit Health Assistant does not know: no range"
-            ].append(f"{row.shown()} ({chosen.unit or 'no unit'})")
+        if not chosen.unit:
+            self.left["readings print a range with no unit: no range"].append(row.shown())
             return
         agree = sum(1 for _, p in in_unit if p.same() == chosen.same())
         others = len(dated) - len(in_unit)
@@ -573,6 +572,8 @@ class _Planner:
         why += f" readings in {chosen.unit or 'no unit'} printed it"
         if others:
             why += f" ({others} in other units not counted)"
+        if not unit_id:
+            why += f"; adds the unit \u201c{chosen.unit}\u201d to Health Assistant"
         warnings = (
             []
             if agree == len(in_unit)
@@ -686,6 +687,11 @@ def _misfit(value_type: str, o: dict[str, Any]) -> bool:
     if value_type == "quantity":
         return coded and not _quantity(o)
     return _quantity(o) or o.get("value_string") is not None
+
+
+def _wanted(body: dict[str, Any]) -> tuple[Any, ...]:
+    """A range row as Row.ranges holds it."""
+    return tuple(body.get(k) for k in ("low", "high", "text", "unit_id", "sex"))
 
 
 def _formula(term: Term) -> bool:
@@ -833,6 +839,23 @@ def read_units(ha: HealthAssistant) -> dict[str, str]:
     return ranges.unit_ids(_ok(ha.http.get("/api/v1/biomarkers/units"), "units"))
 
 
+def ensure_unit(ha: HealthAssistant, units: dict[str, str], p: ranges.Printed) -> str:
+    """Health Assistant's id for the unit ``p`` was printed in, the unit added to it
+    first when it has none (``units``, symbol -> id, gains it). Health Assistant
+    0.17.1 refuses to add one (as it refuses a biomarker: Refused)."""
+    found = ranges.unit_id(p, units)
+    if found:
+        return found
+    body = ranges.new_unit(p)
+    if body is None:
+        raise SyncError("no unit was printed with the range")
+    made = _write(
+        ha, "POST", "/api/v1/biomarkers/units", f"unit \u201c{body['symbol']}\u201d", body
+    )
+    units[str(made.get("symbol") or body["symbol"]).lower()] = str(made["id"])
+    return str(made["id"])
+
+
 def add_range(ha: HealthAssistant, bid: str, body: dict[str, Any]) -> dict[str, Any]:
     url = f"/api/v1/biomarkers/{bid}/reference-ranges"
     return _write(ha, "POST", url, "reference range", body)
@@ -891,6 +914,7 @@ class _Applier:
     rows: dict[str, Row]
     raw: dict[str, dict[str, Any]]
     deleted: set[str] = field(default_factory=set)
+    units: dict[str, str] = field(default_factory=dict)  # symbol (lower) -> id
 
     def run(self, change: Change) -> Result:
         try:
@@ -983,10 +1007,12 @@ class _Applier:
         )
 
     def _range(self, change: Change) -> Result:
+        """The range, in its unit (added to Health Assistant first when it has none:
+        planned with no unit id)."""
         row = self._row(change.biomarker)
-        body = change.printed().body(change.unit_id)
-        wanted = tuple(body.get(k) for k in ("low", "high", "text", "unit_id", "sex"))
-        if row is not None and wanted in row.ranges:
+        printed = change.printed()
+        unit_id = change.unit_id or ranges.unit_id(printed, self.units)
+        if row is not None and unit_id and _wanted(printed.body(unit_id)) in row.ranges:
             return Result(change, "already")  # before the stale check: coded since
         stale = self._stale(change, row)
         if stale:
@@ -994,8 +1020,9 @@ class _Applier:
         assert row is not None
         if row.has_range:
             return Result(change, "stale", "it has a range now: plan again")
+        body = printed.body(unit_id or ensure_unit(self.ha, self.units, printed))
         add_range(self.ha, row.id, body)
-        self.rows[row.id] = replace(row, ranges=(*row.ranges, wanted))
+        self.rows[row.id] = replace(row, ranges=(*row.ranges, _wanted(body)))
         return Result(change, "done")
 
     def _relink(self, change: Change) -> Result:
@@ -1037,7 +1064,9 @@ def apply(ha: HealthAssistant, changes: list[Change]) -> list[Result]:
     as it is now (see the module docstring)."""
     with telemetry.span("catalog apply", **{"ha_importer.changes": len(changes)}) as current:
         raw = {str(b["id"]): b for b in read_catalog(ha) if b.get("id")}
-        applier = _Applier(ha, {k: Row.of(v) for k, v in raw.items()}, raw)
+        unitless = any(c.kind == "range" and not c.unit_id for c in changes)
+        units = read_units(ha) if unitless else {}
+        applier = _Applier(ha, {k: Row.of(v) for k, v in raw.items()}, raw, units=units)
         # A range first, on the biomarker as planned: it needs none of the others (and
         # Health Assistant 0.17.1 takes a range where it refuses a code or a name).
         order = {"range": 0, "code": 1, "merge": 2, "relink": 3, "rename": 4, "categorize": 5}

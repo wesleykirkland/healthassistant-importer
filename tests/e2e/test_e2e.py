@@ -172,8 +172,10 @@ def test_a_new_biomarker_has_the_printed_range(
 ) -> None:
     """POST /biomarkers/{id}/reference-ranges, which 0.17.1 does take from a Manager:
     the biomarker Health Assistant made gets the range the lab printed, in the
-    reading's unit (by Health Assistant's unit id); a unit its table lacks (mEq/L in
-    0.17.1's) gets no row, and the result page says so."""
+    reading's unit (by Health Assistant's unit id). A unit its table lacks (mEq/L in
+    0.17.1's) the importer adds first, with POST /biomarkers/units, which 0.17.1
+    refuses (HTTP 400: the same seed-provenance write as a biomarker's): that range
+    gets no row, and the result page says so."""
     units = {u["symbol"]: u["id"] for u in ha.http.get("/api/v1/biomarkers/units").json()}
     biomarkers = ha.http.get("/api/v1/biomarkers/").json()
     (calcium,) = [b for b in biomarkers if b["code"] == "17861-6"]
@@ -185,7 +187,7 @@ def test_a_new_biomarker_has_the_printed_range(
     assert "mEq/L" not in units
     (sodium,) = [b for b in biomarkers if b["code"] == "2951-2"]
     assert sodium["reference_ranges"] == []
-    assert "Health Assistant has no unit \u201cmEq/L\u201d" in imported
+    assert "Health Assistant unit \u201cmEq/L\u201d: HTTP 400" in imported
 
 
 def test_medications_events_and_documents(imported: str, ha: HealthAssistant, stack: Stack) -> None:
