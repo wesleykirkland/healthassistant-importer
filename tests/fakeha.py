@@ -1,9 +1,15 @@
 """A fake Health Assistant for httpx.MockTransport: just enough of its API for the
-sign-in, the patient list and what phr_sync's import and follow-up steps call."""
+sign-in, the patient list and what phr_sync's import and follow-up steps call.
+
+What a bundle import stores is kept the way Health Assistant 0.17.1 lists it back
+(the shapes seen from the e2e stack: ``GET /observations`` is ``{"items", "total"}``
+with ``code``, ``effective_datetime``, ``value_quantity``, ``raw_value``; a Condition
+becomes a clinical event under its own id; ...), so reading a document again sees it."""
 
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 import httpx
@@ -34,6 +40,12 @@ class FakeHA:
         self.orgs: list[dict] = []
         self.documents: list[dict] = []
         self.uploads: list[bytes] = []
+        self.observations: list[dict] = []
+        self.medications: list[dict] = []
+        self.allergies: list[dict] = []
+        self.vaccinations: list[dict] = []
+        # A list endpoint -> the HTTP status it fails with ("observations", "allergies", ...).
+        self.fail_lists: dict[str, int] = {}
         self.requests: list[httpx.Request] = []
         self.unreachable = False
 
@@ -53,6 +65,9 @@ class FakeHA:
             return self._patients(request)
         if path == "/api/v1/import/fhir":
             return self._import(request)
+        failed = self._failed(path, request.method)
+        if failed is not None:
+            return failed
         if path.startswith("/api/v1/clinical-events"):
             return self._events(request)
         if path.startswith("/api/v1/examinations"):
@@ -65,17 +80,46 @@ class FakeHA:
             table.append(row)
             return httpx.Response(201, json=row)
         if path == "/api/v1/documents":
-            if request.method == "GET":
-                return httpx.Response(200, json=self.documents)
-            self.uploads.append(request.content)
-            doc = {"id": f"doc-{len(self.documents)}", "filename": "x"}
-            self.documents.append(doc)
-            return httpx.Response(200, json=doc)
+            return self._documents(request)
+        if path == "/api/v1/observations":
+            offset = int(request.url.params["offset"])
+            limit = int(request.url.params["limit"])
+            page = self.observations[offset : offset + limit]
+            return httpx.Response(200, json={"items": page, "total": len(self.observations)})
+        if path.startswith("/api/v1/allergies/patient/"):
+            return httpx.Response(200, json=self.allergies)
+        if path.startswith("/api/v1/vaccines/patient/"):
+            return httpx.Response(200, json=self.vaccinations)
         if path.startswith("/api/v1/vaccines"):
             return httpx.Response(200, json=[])
         if path.startswith("/api/v1/medications/patient/"):
-            return httpx.Response(200, json=[])
+            return httpx.Response(200, json=self.medications)
         return httpx.Response(404, json={"detail": f"no route {path}"})
+
+    def _failed(self, path: str, method: str) -> httpx.Response | None:
+        """A list endpoint set to fail (``fail_lists``)."""
+        if method != "GET":
+            return None
+        for name, status in self.fail_lists.items():
+            if name in path:
+                return httpx.Response(status, json={"detail": "down"})
+        return None
+
+    def _documents(self, request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            return httpx.Response(200, json=self.documents)
+        self.uploads.append(request.content)
+        form = request.content
+        name = re.search(rb'filename="([^"]+)"', form)
+        patient = re.search(rb'name="patient_id"\r\n\r\n([^\r]+)', form)
+        doc = {
+            "id": f"doc-{len(self.documents)}",
+            "filename": name.group(1).decode() if name else "x",
+            "patient_id": patient.group(1).decode() if patient else None,
+            "examination_id": None,
+        }
+        self.documents.append(doc)
+        return httpx.Response(200, json=doc)
 
     def _login(self, request: httpx.Request) -> httpx.Response:
         form = dict(x.split("=", 1) for x in request.content.decode().split("&"))
@@ -115,6 +159,8 @@ class FakeHA:
                     "errors": ["one refused"],
                 },
             )
+        for entry in bundle["entry"]:
+            self._store(entry["resource"])
         return httpx.Response(
             200,
             json={
@@ -124,6 +170,49 @@ class FakeHA:
                 "errors": [],
             },
         )
+
+    def _store(self, r: dict[str, Any]) -> None:
+        """One imported record, kept (or replaced, by id) as Health Assistant lists it."""
+        rtype, rid = r["resourceType"], r["id"]
+        if rtype == "Observation":
+            quantity = r.get("valueQuantity")
+            row = {
+                "id": rid,
+                "code": r.get("code"),
+                "effective_datetime": r.get("effectiveDateTime"),
+                "value_quantity": quantity,
+                "value_string": r.get("valueString"),
+                "value_codeable_concept": r.get("valueCodeableConcept"),
+                "component": r.get("component"),
+                "raw_value": (quantity or {}).get("value"),
+                "normalized_value": (quantity or {}).get("value"),
+            }
+            _put(self.observations, row)
+        elif rtype in ("MedicationStatement", "MedicationRequest"):
+            row = {
+                "id": rid,
+                "code": r.get("medicationCodeableConcept"),
+                "status": "ACTIVE",
+                "start_date": None,
+            }
+            _put(self.medications, row)
+        elif rtype == "AllergyIntolerance":
+            _put(self.allergies, {"id": rid, "code": r.get("code")})
+        elif rtype == "Condition":
+            coding = ((r.get("code") or {}).get("coding") or [{}])[0]
+            self.events[rid] = {
+                "id": rid,
+                "title": (r.get("code") or {}).get("text"),
+                "coding_system": "custom" if coding.get("code") else None,
+                "code": coding.get("code"),
+                "onset_date": r.get("onsetDateTime"),
+                "event_metadata": {},
+                "examinations": [],
+            }
+        elif rtype == "Encounter":
+            day = str((r.get("period") or {}).get("start") or "")[:10]
+            row = {"id": rid, "examination_date": day, "doctors": [], "organization": None}
+            _put(self.exams, row)
 
     def _events(self, request: httpx.Request) -> httpx.Response:
         if self.events_status != 200:
@@ -150,3 +239,9 @@ class FakeHA:
         exam = next(e for e in self.exams if e["id"] == exam_id)
         exam.update(json.loads(request.content))
         return httpx.Response(200, json=exam)
+
+
+def _put(table: list[dict], row: dict) -> None:
+    """A PUT by id: the row replaces the one with its id, or is added."""
+    table[:] = [r for r in table if r["id"] != row["id"]]
+    table.append(row)

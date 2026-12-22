@@ -17,6 +17,8 @@ from pathlib import Path
 from ha_importer import __version__, preview, readers
 from ha_importer.config import ConfigError, Settings, config_path, load
 from ha_importer.document import Document, ReadError, missing_tools
+from ha_importer.model import Extraction
+from ha_importer.preview import DocumentPlan
 
 
 def _settings(args: argparse.Namespace) -> Settings:
@@ -41,6 +43,45 @@ def cmd_check(args: argparse.Namespace) -> int:
     return 2 if problems else 0
 
 
+def _as_json(path: Path, extraction: Extraction, plan: DocumentPlan, resources: bool) -> dict:
+    return {
+        "file": str(path),
+        "reader": extraction.reader,
+        "kind": extraction.kind,
+        "title": extraction.title,
+        "date": extraction.date,
+        "how_read": extraction.how_read,
+        "patient": asdict(extraction.patient),
+        "records": [
+            {
+                "section": r.item.section,
+                "label": r.item.label,
+                "value": r.item.value,
+                "destination": r.destination,
+                "imported": r.imported,
+                "reason": r.reason,
+                "issues": [asdict(i) for i in r.item.issues],
+                "resource": r.item.resource if resources else None,
+            }
+            for r in plan.rows
+        ],
+        "skipped": [asdict(s) for s in extraction.skipped],
+    }
+
+
+def _print_text(path: Path, extraction: Extraction, plan: DocumentPlan) -> None:
+    print(f"== {path.name}: {extraction.kind} {extraction.title} {extraction.date}".rstrip())
+    print(f"   read by {extraction.reader} ({extraction.how_read})")
+    for r in plan.rows:
+        mark = "+" if r.imported else "-"
+        where = r.destination if r.imported else f"not imported: {r.reason}"
+        print(f" {mark} {r.item.section} | {r.item.label} | {r.item.value} -> {where}")
+        for issue in r.item.issues:
+            print(f"     {issue.level}: {issue.message}")
+    for s in extraction.skipped:
+        print(f"   not a record: {s.section}: {s.reason}")
+
+
 def cmd_read(args: argparse.Namespace) -> int:
     settings = _settings(args)
     source = settings.source(args.source) if args.source else settings.sources[0]
@@ -59,42 +100,9 @@ def cmd_read(args: argparse.Namespace) -> int:
             continue
         plan = preview.plan(extraction)
         if args.json:
-            out.append(
-                {
-                    "file": str(path),
-                    "reader": extraction.reader,
-                    "kind": extraction.kind,
-                    "title": extraction.title,
-                    "date": extraction.date,
-                    "how_read": extraction.how_read,
-                    "patient": asdict(extraction.patient),
-                    "records": [
-                        {
-                            "section": r.item.section,
-                            "label": r.item.label,
-                            "value": r.item.value,
-                            "destination": r.destination,
-                            "imported": r.imported,
-                            "reason": r.reason,
-                            "issues": [asdict(i) for i in r.item.issues],
-                            "resource": r.item.resource if args.resources else None,
-                        }
-                        for r in plan.rows
-                    ],
-                    "skipped": [asdict(s) for s in extraction.skipped],
-                }
-            )
-            continue
-        print(f"== {path.name}: {extraction.kind} {extraction.title} {extraction.date}".rstrip())
-        print(f"   read by {extraction.reader} ({extraction.how_read})")
-        for r in plan.rows:
-            mark = "+" if r.imported else "-"
-            where = r.destination if r.imported else f"not imported: {r.reason}"
-            print(f" {mark} {r.item.section} | {r.item.label} | {r.item.value} -> {where}")
-            for issue in r.item.issues:
-                print(f"     {issue.level}: {issue.message}")
-        for s in extraction.skipped:
-            print(f"   not a record: {s.section}: {s.reason}")
+            out.append(_as_json(path, extraction, plan, args.resources))
+        else:
+            _print_text(path, extraction, plan)
     if args.json:
         print(json.dumps(out, indent=2))
     return status

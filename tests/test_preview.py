@@ -107,17 +107,20 @@ def test_plan_rows(settings: Settings, source: Source) -> None:
     excluded = {"Observation/left-out", "Observation/worse"}
     plan = preview.plan(ex, excluded=excluded, chart_birth_date="1990-01-02")
     rows = {r.item.label: r for r in plan.rows}
-    assert rows["Sodium"].imported and rows["Sodium"].reason == ""
+    assert rows["Sodium"].imported
+    assert rows["Sodium"].reason == ""
     assert rows["K"].reason == "has a problem to fix first (below)"
     assert rows["Cl"].reason == "left out by you"
     assert rows["Bad"].reason == "Health Assistant would refuse it (FHIR validation)"
-    assert len(rows["Bad"].errors) == 1 and "valueQuantity.value" in rows["Bad"].errors[0]
+    [bad_error] = rows["Bad"].errors
+    assert "valueQuantity.value" in bad_error
     # Left out or not, a record Health Assistant would refuse cannot be ticked in.
     assert rows["Worse"].reason == "Health Assistant would refuse it (FHIR validation)"
     assert rows["Basic"].reason == "Health Assistant has no place for Basic"
     assert rows["Surgery"].imported  # not a bundle type: not validated here
     assert [r.item.label for r in plan.to_import] == ["Sodium", "Surgery"]
-    assert plan.patient_mismatch == "" and plan.warnings == []
+    assert plan.patient_mismatch == ""
+    assert plan.warnings == []
     # The person's tick decides only what has a place and would be taken.
     assert {label for label, r in rows.items() if r.choosable} == {"Sodium", "K", "Cl", "Surgery"}
     assert all(r.errors == [] for label, r in rows.items() if label not in ("Bad", "Worse"))
@@ -131,11 +134,13 @@ def test_plan_does_not_change_the_extraction() -> None:
     ex = _extraction([invalid])
     first = preview.plan(ex)
     again = preview.plan(ex)
-    assert invalid.issues == [] and not invalid.blocked
+    assert invalid.issues == []
+    assert not invalid.blocked
     for plan in (first, again):
         [row] = plan.rows
         assert row.reason == "Health Assistant would refuse it (FHIR validation)"
-        assert not row.choosable and len(row.errors) == 1
+        assert not row.choosable
+        assert len(row.errors) == 1
 
 
 PDF = "JVBERi0xLjQgZmFrZQ=="  # "%PDF-1.4 fake"
@@ -164,7 +169,8 @@ def test_files_kept_as_binaries() -> None:
     plan = preview.plan(_extraction(items))
     rows = {r.item.label: r for r in plan.rows}
 
-    assert rows["scan"].imported and rows["scan"].destination == "Document (file on the chart)"
+    assert rows["scan"].imported
+    assert rows["scan"].destination == "Document (file on the chart)"
     assert rows["scan"].resource["content"][0]["attachment"] == {
         "url": "Binary/b1",
         "title": "Scan",

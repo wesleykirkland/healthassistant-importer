@@ -27,27 +27,32 @@ from ha_importer import fhir
 from ha_importer.codes import LOINC, Test, Unit, find_test, find_unit, norm_name
 from ha_importer.model import Issue, Item
 
-PANEL = re.compile(
-    r"^\s*Tests?:\s*\((?P<n>\d+)\)\s*(?P<name>.+?)\s*(?:\((?P<code>[^()]*)\))?\s*$", re.I
-)
-ROW = re.compile(
-    r"""^\s*(?P<name>[A-Za-z][A-Za-z0-9 .,'/%()+\-]*?)\s{2,}
-    (?:(?P<flag>[\[{(|]{1,2}\s*[LHAN]{1,2}\s*[\]})|]{1,2}|\*[LH]{1,2})\s*)?
-    (?P<cmp>[<>]=?)?\s?(?P<value>-?\d+(?:[.,]+\d+)*)
-    (?:\s+(?P<unit>[A-Za-z%/][^\s]*))?
-    (?:\s{2,}(?P<range>\S.*?))?\s*$""",
-    re.X,
-)
-RANGE = re.compile(r"^(?P<low>-?\d+(?:\.\d+)?)\s*-\s*(?P<high>-?\d+(?:\.\d+)?)\b")
-BELOW = re.compile(r"^<\s*=?\s*(?P<high>\d+(?:\.\d+)?)\b")
-ABOVE = re.compile(r"^>\s*=?\s*(?P<low>\d+(?:\.\d+)?)\b")
+# Possessive quantifiers (``*+``, ``++``) mark the parts that never need to give a
+# character back for the rest to match: without them a line that is not a result can
+# take the matcher a time that grows with the square of its length.
+PANEL = re.compile(r"^\s*+Tests?:\s*+\(\d++\)(?P<rest>.+)$", re.I)
+# A results line is a name, a gap of two or more spaces, then [flag] value unit, then
+# the range after another gap. A name can have a gap of its own ("Calcium  Corrected"),
+# so each gap is tried in turn (:func:`_row`) until what follows it reads as a result.
+ROW_NAME = re.compile(r"[A-Za-z][A-Za-z0-9 .,'/%()+\-]*")
+ROW_GAP = re.compile(r"\s{2,}")
+ROW_FLAG = re.compile(r"(?P<flag>[\[{(|]{1,2}\s*+[LHAN]{1,2}\s*+[\]})|]{1,2}|\*[LH]{1,2})\s*+")
+ROW_VALUE = re.compile(r"(?P<cmp>[<>]=?)?\s?(?P<value>-?\d++(?:[.,]++\d++)*+)")
+# The unit is not possessive as a whole: "5  mg/dL 1-2" has no unit, and a range of
+# "mg/dL 1-2".
+ROW_END = re.compile(r"(?:\s++(?P<unit>[A-Za-z%/]\S*+))?(?:\s{2,}+(?P<range>\S.*+))?\s*+$")
+# The high end is not possessive as a whole: "1-1.5x" reads as 1-1, as it always has.
+RANGE = re.compile(r"^(?P<low>-?\d++(?:\.\d++)?+)\s*+-\s*+(?P<high>-?\d++(?:\.\d++)?)\b")
+BELOW = re.compile(r"^<\s*+=?\s*+(?P<high>\d++(?:\.\d++)?)\b")
+ABOVE = re.compile(r"^>\s*+=?\s*+(?P<low>\d++(?:\.\d++)?)\b")
 COLLECTED = re.compile(
     r"(?:Document Creation Date|Date Collected|Collection Date|Collected(?: on)?)\s*:?\s*"
     r"(?P<date>\d{1,2}/\d{1,2}/\d{4})(?:\s+(?P<time>\d{1,2}:\d{2}(?:\s*[AP]M)?))?",
     re.I,
 )
-PATIENT_NOTE = re.compile(r"^\s*Patient Note:\s*(?P<note>\S.*?)\s*$", re.I)
-PERFORMED = re.compile(r"Performed at\s+(?P<lab>[A-Za-z0-9][A-Za-z0-9 .&'-]*?)\s*(?:\(\w\))?$")
+# The note and the lab's name are taken to the end of the line, and trimmed after.
+PATIENT_NOTE = re.compile(r"^\s*+Patient Note:\s*+(?P<note>\S.*)$", re.I)
+PERFORMED = re.compile(r"Performed at\s++(?P<lab>[A-Za-z0-9][A-Za-z0-9 .&'-]*+)\s*+(?:\(\w\))?$")
 
 
 def number_text(text: str) -> str:
@@ -96,25 +101,78 @@ def _range(text: str) -> tuple[str, str]:
     return "", ""
 
 
-def _reading(match: re.Match[str], panel: int, line: str) -> Reading | None:
-    name = match["name"].strip()
+def _panel_name(rest: str) -> str:
+    """The panel's name in what follows "Tests: (N)", without the code in brackets
+    after it ("Lipid Panel (80061)")."""
+    name = rest.strip()
+    if not name:
+        return rest[-1]  # only spaces: the last of them, as the name has always been
+    head, _, code = name.rpartition("(")
+    if head and code.endswith(")") and ")" not in code[:-1]:
+        return head.rstrip()
+    return name
+
+
+def _row_end(line: str, pos: int) -> dict[str, str | None] | None:
+    """The flag, value, unit and range of a results line, when they start at ``pos``."""
+    flag = ROW_FLAG.match(line, pos)
+    value = ROW_VALUE.match(line, flag.end() if flag else pos)
+    end = value and ROW_END.match(line, value.end())
+    if not end:
+        return None
+    return {"flag": flag and flag["flag"], **value.groupdict(), **end.groupdict()}
+
+
+def _row(line: str) -> dict[str, str | None] | None:
+    """The parts of a results line: the name, then those after the first gap that
+    leaves a result."""
+    start = len(line) - len(line.lstrip())
+    for gap in ROW_GAP.finditer(line, start):
+        if not ROW_NAME.fullmatch(line, start, gap.start()):
+            return None  # a longer name would hold the same thing no name has
+        row = _row_end(line, gap.end())
+        if row:
+            return {"name": line[start : gap.start()], **row}
+    return None
+
+
+def _reading(line: str, panel: int) -> Reading | None:
+    row = _row(line)
+    if row is None:
+        return None
+    name = row["name"].strip()
     if ":" in name:  # "ID: EXAMPLE  000123", "Patient:  Jane  Doe"
         return None
-    flag = re.sub(r"[^LHAN]", "", (match["flag"] or "").upper())
-    range_text = (match["range"] or "").strip()
+    flag = re.sub(r"[^LHAN]", "", (row["flag"] or "").upper())
+    range_text = (row["range"] or "").strip()
     low, high = _range(range_text)
     return Reading(
         panel=panel,
         name=name,
         flag=flag,
-        comparator=match["cmp"] or "",
-        value=number_text(match["value"]),
-        unit=match["unit"] or "",
+        comparator=row["cmp"] or "",
+        value=number_text(row["value"]),
+        unit=row["unit"] or "",
         low=low,
         high=high,
         range_text=range_text,
         line=line.strip(),
     )
+
+
+def _detail(report: Report, line: str) -> bool:
+    """Take the collection date, a patient note or the performing lab off ``line``,
+    if it is one of those."""
+    if report.collected is None and (when := COLLECTED.search(line)):
+        report.collected = (when["date"], when["time"] or "")
+        return True
+    if note := PATIENT_NOTE.match(line):
+        report.notes.append(note["note"].rstrip())
+        return True
+    if performed := PERFORMED.search(line):
+        report.performer = performed["lab"].rstrip()
+        return True
+    return False
 
 
 def parse(text: str) -> Report:
@@ -126,31 +184,17 @@ def parse(text: str) -> Report:
     """
     report = Report()
     lines = text.split("\n")
-    has_panels = any(PANEL.match(line) for line in lines)
     panel = 0
-    if not has_panels:
+    if not any(PANEL.match(line) for line in lines):
         panel = 1
         report.panels[1] = "Results"
     for line in lines:
         head = PANEL.match(line)
         if head:
             panel += 1
-            report.panels[panel] = head["name"].strip(" .")
-            continue
-        if report.collected is None and (when := COLLECTED.search(line)):
-            report.collected = (when["date"], when["time"] or "")
-            continue
-        if note := PATIENT_NOTE.match(line):
-            report.notes.append(note["note"])
-            continue
-        if performed := PERFORMED.search(line):
-            report.performer = performed["lab"]
-            continue
-        row = ROW.match(line)
-        if row and panel:
-            reading = _reading(row, panel, line)
-            if reading:
-                report.readings.append(reading)
+            report.panels[panel] = _panel_name(head["rest"]).strip(" .")
+        elif not _detail(report, line) and panel and (reading := _reading(line, panel)):
+            report.readings.append(reading)
     return report
 
 
@@ -300,6 +344,76 @@ def _check(result: Result, ocr: bool) -> None:
         )
 
 
+def _found(readings: int, passes: int, ocr: bool) -> list[Issue]:
+    """What to say about how many OCR passes found a line."""
+    if ocr and passes >= 2 and readings < 2:
+        return [Issue("error", f"only {readings} of {passes} OCR passes found this line")]
+    if ocr and passes == 1:
+        return [Issue("warning", "read once by OCR, with nothing to compare: check it")]
+    return []
+
+
+def _unit(unit_raw: str, test: Test | None, issues: list[Issue], ocr: bool) -> Unit | None:
+    """The unit as printed, if it is one the table knows, and what is wrong with it."""
+    if not unit_raw:
+        return None
+    unit, exact = find_unit(unit_raw, test.units if test else ())
+    if unit is None:
+        issues.append(Issue("warning", f"unit {unit_raw!r} not recognised: kept as printed"))
+    elif test and test.units and norm_unit_key(unit) not in test.units:
+        issues.append(
+            Issue("warning", f"{unit.display} is not a unit {test.display} is reported in")
+        )
+    elif not exact and not ocr:
+        issues.append(Issue("info", f"unit {unit_raw!r} read as {unit.display}"))
+    return unit
+
+
+def _result(slot: Slot, readings: list[Reading], panel_name: str, passes: int, ocr: bool) -> Result:
+    """One results line, agreed across its readings."""
+    issues = _found(len(readings), passes, ocr)
+    (value_cmp,), read_as = _agree(
+        "value", [[f"{r.comparator}{r.value}"] for r in readings], passes, issues, ocr
+    )
+    (flag,), _ = _agree("flag", [[r.flag] for r in readings], passes, issues, ocr)
+    (low, high), _ = _agree(
+        "range", [[r.low, r.high] for r in readings], passes, issues, ocr, optional=True
+    )
+    units = [r.unit for r in readings if r.unit]
+    unit_raw = Counter(units).most_common(1)[0][0] if units else ""
+    rep = next((r for r in readings if f"{r.comparator}{r.value}" == value_cmp), readings[0])
+    ranged = next((r for r in readings if (r.low, r.high) == (low, high)), rep)
+    printed = Counter(r.name for r in readings).most_common(1)[0][0]
+    test = find_test(printed)
+    unit = _unit(unit_raw, test, issues, ocr)
+    if test is None:
+        issues.append(
+            Issue(
+                "info",
+                "not in the code table: imported under its printed name, without a LOINC code",
+            )
+        )
+    value = value_cmp.lstrip("<>=")
+    return Result(
+        panel=slot[0],
+        panel_name=panel_name,
+        key=f"{slot[1]}#{slot[2]}",
+        test=test,
+        name=printed if test is None else test.display,
+        value=value,
+        comparator=value_cmp[: len(value_cmp) - len(value)],
+        flag=flag,
+        unit=unit,
+        unit_raw=unit_raw,
+        low=low,
+        high=high,
+        range_text=ranged.range_text,
+        line=rep.line,
+        issues=issues,
+        read_as=read_as,
+    )
+
+
 def consensus(reports: list[Report], *, ocr: bool) -> list[Result]:
     """The results lines of a report, each checked across ``reports`` (several OCR
     passes, or the one text layer)."""
@@ -308,62 +422,8 @@ def consensus(reports: list[Report], *, ocr: bool) -> list[Result]:
     order, groups = _aligned(reports)
     out = []
     for slot in order:
-        readings = groups[slot]
-        issues: list[Issue] = []
-        if ocr and passes >= 2 and len(readings) < 2:
-            issues.append(
-                Issue("error", f"only {len(readings)} of {passes} OCR passes found this line")
-            )
-        elif ocr and passes == 1:
-            issues.append(Issue("warning", "read once by OCR, with nothing to compare: check it"))
-        (value_cmp,), read_as = _agree(
-            "value", [[f"{r.comparator}{r.value}"] for r in readings], passes, issues, ocr
-        )
-        (flag,), _ = _agree("flag", [[r.flag] for r in readings], passes, issues, ocr)
-        (low, high), _ = _agree(
-            "range", [[r.low, r.high] for r in readings], passes, issues, ocr, optional=True
-        )
-        units = [r.unit for r in readings if r.unit]
-        unit_raw = Counter(units).most_common(1)[0][0] if units else ""
-        rep = next((r for r in readings if f"{r.comparator}{r.value}" == value_cmp), readings[0])
-        ranged = next((r for r in readings if (r.low, r.high) == (low, high)), rep)
-        printed = Counter(r.name for r in readings).most_common(1)[0][0]
-        test = find_test(printed)
-        unit, exact = find_unit(unit_raw, test.units if test else ()) if unit_raw else (None, True)
-        if unit_raw and unit is None:
-            issues.append(Issue("warning", f"unit {unit_raw!r} not recognised: kept as printed"))
-        elif unit is not None and test and test.units and norm_unit_key(unit) not in test.units:
-            issues.append(
-                Issue("warning", f"{unit.display} is not a unit {test.display} is reported in")
-            )
-        elif unit is not None and not exact and not ocr:
-            issues.append(Issue("info", f"unit {unit_raw!r} read as {unit.display}"))
-        if test is None:
-            issues.append(
-                Issue(
-                    "info",
-                    "not in the code table: imported under its printed name, without a LOINC code",
-                )
-            )
-        result = Result(
-            panel=slot[0],
-            panel_name=names.get(slot[0], "Results"),
-            key=f"{slot[1]}#{slot[2]}",
-            test=test,
-            name=printed if test is None else test.display,
-            value=value_cmp.lstrip("<>="),
-            comparator=value_cmp[: len(value_cmp) - len(value_cmp.lstrip("<>="))],
-            flag=flag,
-            unit=unit,
-            unit_raw=unit_raw,
-            low=low,
-            high=high,
-            range_text=ranged.range_text,
-            line=rep.line,
-            issues=issues,
-            read_as=read_as,
-        )
-        if not any(i.level == "error" for i in issues):
+        result = _result(slot, groups[slot], names.get(slot[0], "Results"), passes, ocr)
+        if not any(i.level == "error" for i in result.issues):
             _check(result, ocr)
         out.append(result)
     return out
@@ -449,7 +509,39 @@ def item(rid: str, result: Result, *, when: str, notes: list[str], ocr: bool) ->
     )
 
 
-_ENTERED = re.compile(r"^\s*(?P<cmp>[<>]=?)?\s*(?P<value>-?\d+(?:\.\d+)?)\s*$")
+_ENTERED = re.compile(r"^\s*+(?P<cmp>[<>]=?)?\s*+(?P<value>-?\d++(?:\.\d++)?+)\s*+$")
+
+
+def _flag(ranges: list[dict[str, Any]], value: str, comparator: str, document_flag: str) -> str:
+    """The flag for an entered value: worked out from the range when there is one to
+    compare with, else the document's own."""
+    low = (ranges[0].get("low") or {}).get("value")
+    high = (ranges[0].get("high") or {}).get("value")
+    if (low is None and high is None) or comparator:
+        return document_flag
+    v = float(value)
+    flag = "L" if low is not None and v < low else ""
+    return "H" if high is not None and v > high else flag
+
+
+def _entered_issues(target: Item, value: str) -> list[Issue]:
+    """What to say about a value a person entered for ``target``."""
+    meta = target.meta
+    read = " / ".join(meta["read_as"]) or "nothing"
+    issues = [Issue("info", f"entered by you (the document was read as {read})")]
+    plausible = meta.get("plausible")
+    if plausible and not plausible[0] <= float(value) <= plausible[1]:
+        issues.append(
+            Issue("error", f"{value} is outside anything a lab reports for {target.label}")
+        )
+    if not meta.get("known"):
+        issues.append(
+            Issue(
+                "info",
+                "not in the code table: imported under its printed name, without a LOINC code",
+            )
+        )
+    return issues
 
 
 def correct(target: Item, text: str) -> None:
@@ -472,32 +564,12 @@ def correct(target: Item, text: str) -> None:
         quantity.pop("comparator", None)
     meta = target.meta
     ranges = res.get("referenceRange") or [{}]
-    low = (ranges[0].get("low") or {}).get("value")
-    high = (ranges[0].get("high") or {}).get("value")
-    flag = meta["document_flag"]
-    if (low is not None or high is not None) and not comparator:
-        v = float(value)
-        flag = "L" if low is not None and v < low else ""
-        flag = "H" if high is not None and v > high else flag
+    flag = _flag(ranges, value, comparator, meta["document_flag"])
     interp = fhir.interpretation(flag)
     if interp:
         res["interpretation"] = interp
     else:
         res.pop("interpretation", None)
-    read = " / ".join(meta["read_as"]) or "nothing"
-    issues = [Issue("info", f"entered by you (the document was read as {read})")]
-    plausible = meta.get("plausible")
-    if plausible and not plausible[0] <= float(value) <= plausible[1]:
-        issues.append(
-            Issue("error", f"{value} is outside anything a lab reports for {target.label}")
-        )
-    if not meta.get("known"):
-        issues.append(
-            Issue(
-                "info",
-                "not in the code table: imported under its printed name, without a LOINC code",
-            )
-        )
-    target.issues = issues
+    target.issues = _entered_issues(target, value)
     target.value = describe(value, comparator, meta["unit"], flag, meta["range_text"])
     target.meta["entered"] = text.strip()

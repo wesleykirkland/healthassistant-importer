@@ -130,7 +130,8 @@ def test_a_bundle(settings: Settings, source: Source) -> None:
         "3.3 mEq/L",
         OBSERVATION,
     )
-    assert imm.section == "Vaccinations" and imm.label == "Influenza"
+    assert imm.section == "Vaccinations"
+    assert imm.label == "Influenza"
     expected_id = record_id(
         "fhir", "Immunization", json.dumps(no_id, sort_keys=True, separators=(",", ":"))
     )

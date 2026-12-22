@@ -66,3 +66,7 @@ tr.blocked td { background: var(--bad-bg); }
 .issue.info { color: var(--muted); }
 .fix input { margin-top: 6px; width: 12em; }
 ul.skipped { margin: 0; padding-left: 18px; font-size: 0.9rem; }
+.already { font-size: 0.82rem; margin-top: 3px; }
+.already.ours { color: var(--accent); }
+.already.dup { color: var(--warn); font-weight: 600; }
+.already-count { margin: 0 0 8px; color: var(--muted); }

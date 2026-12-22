@@ -16,10 +16,22 @@ import difflib
 import re
 from dataclasses import dataclass
 
-LOINC = "http://loinc.org"
+# Code system URIs: FHIR names each system by this exact string, so http:// is right
+# (an identifier, never fetched).
+LOINC = "http://loinc.org"  # NOSONAR
 UCUM = "http://unitsofmeasure.org"
 SNOMED = "http://snomed.info/sct"
 ICD10CM = "http://hl7.org/fhir/sid/icd-10-cm"
+
+
+# Unit spellings (lower case, no spaces) that more than one table names.
+MEQ_L = "meq/l"
+MMOL_L = "mmol/l"
+NG_DL = "ng/dl"
+PG_ML = "pg/ml"
+NG_ML = "ng/ml"
+X10E3_UL = "x10e3/ul"
+KG_M2 = "kg/m2"
 
 
 @dataclass(frozen=True)
@@ -30,17 +42,17 @@ class Unit:
 
 # Spelling on a report (lower case, no spaces) -> the unit.
 UNITS: dict[str, Unit] = {
-    "meq/l": Unit("mEq/L", "meq/L"),
-    "mmol/l": Unit("mmol/L", "mmol/L"),
+    MEQ_L: Unit("mEq/L", "meq/L"),
+    MMOL_L: Unit("mmol/L", "mmol/L"),
     "mg/dl": Unit("mg/dL", "mg/dL"),
     "g/dl": Unit("g/dL", "g/dL"),
     "ug/dl": Unit("ug/dL", "ug/dL"),
-    "ng/dl": Unit("ng/dL", "ng/dL"),
+    NG_DL: Unit("ng/dL", "ng/dL"),
     "mg/l": Unit("mg/L", "mg/L"),
     "iu/l": Unit("IU/L", "[IU]/L"),
     "u/l": Unit("U/L", "U/L"),
-    "pg/ml": Unit("pg/mL", "pg/mL"),
-    "ng/ml": Unit("ng/mL", "ng/mL"),
+    PG_ML: Unit("pg/mL", "pg/mL"),
+    NG_ML: Unit("ng/mL", "ng/mL"),
     "uiu/ml": Unit("uIU/mL", "u[IU]/mL"),
     "miu/l": Unit("mIU/L", "m[IU]/L"),
     "ml/min/1.73m2": Unit("mL/min/1.73m2", "mL/min/{1.73_m2}"),
@@ -48,10 +60,12 @@ UNITS: dict[str, Unit] = {
     "fl": Unit("fL", "fL"),
     "pg": Unit("pg", "pg"),
     "k/ul": Unit("K/uL", "10*3/uL"),
-    "x10e3/ul": Unit("x10E3/uL", "10*3/uL"),
+    X10E3_UL: Unit("x10E3/uL", "10*3/uL"),
     "m/ul": Unit("M/uL", "10*6/uL"),
     "x10e6/ul": Unit("x10E6/uL", "10*6/uL"),
 }
+
+_POUND = Unit("lb", "[lb_av]")
 
 _CHEM = ("mg/dl",)
 
@@ -67,14 +81,14 @@ class Test:
 
 
 TESTS: tuple[Test, ...] = (
-    Test("sodium", "Sodium", "2951-2", ("meq/l", "mmol/l"), (90, 200), ("na",)),
-    Test("potassium", "Potassium", "2823-3", ("meq/l", "mmol/l"), (1, 10), ("k",)),
-    Test("chloride", "Chloride", "2075-0", ("meq/l", "mmol/l"), (50, 150), ("cl",)),
+    Test("sodium", "Sodium", "2951-2", (MEQ_L, MMOL_L), (90, 200), ("na",)),
+    Test("potassium", "Potassium", "2823-3", (MEQ_L, MMOL_L), (1, 10), ("k",)),
+    Test("chloride", "Chloride", "2075-0", (MEQ_L, MMOL_L), (50, 150), ("cl",)),
     Test(
         "co2",
         "Carbon dioxide, total",
         "2028-9",
-        ("meq/l", "mmol/l"),
+        (MEQ_L, MMOL_L),
         (2, 60),
         ("carbon dioxide", "total co2", "bicarbonate", "hco3"),
     ),
@@ -127,7 +141,7 @@ TESTS: tuple[Test, ...] = (
         "pth-intact",
         "Parathyroid hormone, intact",
         "2731-8",
-        ("pg/ml",),
+        (PG_ML,),
         (0.5, 5000),
         ("ipth", "pth", "pth intact", "intact pth"),
     ),
@@ -135,12 +149,12 @@ TESTS: tuple[Test, ...] = (
         "vitamin-d-25oh",
         "Vitamin D, 25-hydroxy (D2+D3)",
         "62292-8",
-        ("ng/ml",),
+        (NG_ML,),
         (1, 300),
         ("vit d oh-25", "vitamin d 25-oh", "25-oh vitamin d", "vitamin d, 25-hydroxy"),
     ),
     Test("tsh", "TSH", "3016-3", ("uiu/ml", "miu/l"), (0.001, 200)),
-    Test("free-t4", "Free T4", "3024-7", ("ng/dl",), (0.05, 10), ("ft4", "t4 free")),
+    Test("free-t4", "Free T4", "3024-7", (NG_DL,), (0.05, 10), ("ft4", "t4 free")),
     Test("hba1c", "Hemoglobin A1c", "4548-4", ("%",), (2, 25), ("a1c", "hgb a1c")),
     Test("cholesterol", "Cholesterol, total", "2093-3", _CHEM, (20, 1000), ("total cholesterol",)),
     Test("hdl", "HDL cholesterol", "2085-9", _CHEM, (2, 300), ("hdl cholesterol",)),
@@ -150,17 +164,17 @@ TESTS: tuple[Test, ...] = (
         "testosterone",
         "Testosterone, total",
         "2986-8",
-        ("ng/dl",),
+        (NG_DL,),
         (1, 3000),
         ("total testosterone",),
     ),
-    Test("b12", "Vitamin B12", "2132-9", ("pg/ml",), (20, 10000), ("vitamin b12",)),
-    Test("ferritin", "Ferritin", "2276-4", ("ng/ml",), (1, 100000)),
-    Test("wbc", "WBC", "6690-2", ("k/ul", "x10e3/ul"), (0.1, 500)),
+    Test("b12", "Vitamin B12", "2132-9", (PG_ML,), (20, 10000), ("vitamin b12",)),
+    Test("ferritin", "Ferritin", "2276-4", (NG_ML,), (1, 100000)),
+    Test("wbc", "WBC", "6690-2", ("k/ul", X10E3_UL), (0.1, 500)),
     Test("rbc", "RBC", "789-8", ("m/ul", "x10e6/ul"), (0.5, 10)),
     Test("hemoglobin", "Hemoglobin", "718-7", ("g/dl",), (1, 30), ("hgb",)),
     Test("hematocrit", "Hematocrit", "4544-3", ("%",), (5, 80), ("hct",)),
-    Test("platelets", "Platelets", "777-3", ("k/ul", "x10e3/ul"), (1, 3000), ("plt",)),
+    Test("platelets", "Platelets", "777-3", ("k/ul", X10E3_UL), (1, 3000), ("plt",)),
     Test("mcv", "MCV", "787-2", ("fl",), (40, 150)),
     Test("mch", "MCH", "785-6", ("pg",), (10, 60)),
     Test("mchc", "MCHC", "786-4", ("g/dl",), (20, 45)),
@@ -226,13 +240,13 @@ VITALS: dict[str, Vital] = {
         "Body weight",
         "29463-7",
         {
-            "pounds": Unit("lb", "[lb_av]"),
-            "lbs": Unit("lb", "[lb_av]"),
-            "lb": Unit("lb", "[lb_av]"),
+            "pounds": _POUND,
+            "lbs": _POUND,
+            "lb": _POUND,
             "kg": Unit("kg", "kg"),
         },
     ),
-    "bmi": Vital("bmi", "Body mass index", "39156-5", {"kg/m2": Unit("kg/m2", "kg/m2")}),
+    "bmi": Vital("bmi", "Body mass index", "39156-5", {KG_M2: Unit(KG_M2, KG_M2)}),
     "pulse": Vital("pulse", "Heart rate", "8867-4", {"/minute": Unit("/min", "/min")}),
     "respiration": Vital(
         "respiration", "Respiratory rate", "9279-1", {"/minute": Unit("/min", "/min")}

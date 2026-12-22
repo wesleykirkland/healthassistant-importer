@@ -96,7 +96,8 @@ def test_nothing_to_read_in_other_files() -> None:
 def test_ocr_of_an_image_only_pdf() -> None:
     """The one real multi-pass OCR run of this module: every resolution reads the page."""
     doc = Document("scan.pdf", pdfgen.image_pdf([LINES, ["Second page"]]))
-    assert doc.is_pdf and not doc.is_image
+    assert doc.is_pdf
+    assert not doc.is_image
     assert doc.text_layer().strip() == ""
     passes = doc.ocr()
     assert len(passes) == len(document.OCR_DPI)

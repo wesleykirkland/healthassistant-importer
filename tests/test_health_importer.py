@@ -33,15 +33,17 @@ def test_sign_in(settings: Settings, fake: FakeHA) -> None:
 
 
 def test_sign_in_failures(settings: Settings, fake: FakeHA) -> None:
+    transport = fake.transport()
+    unset = Settings()
     with pytest.raises(SyncError, match="address is not set"):
-        health.sign_in(Settings(), EMAIL, PASSWORD, fake.transport())
+        health.sign_in(unset, EMAIL, PASSWORD, transport)
     with pytest.raises(SyncError, match="HTTP 401"):
-        health.sign_in(settings, EMAIL, "wrong", fake.transport())
+        health.sign_in(settings, EMAIL, "wrong", transport)
     with pytest.raises(SyncError, match="requires MFA"):
-        health.sign_in(settings, EMAIL, "mfa", fake.transport())
+        health.sign_in(settings, EMAIL, "mfa", transport)
     fake.unreachable = True
     with pytest.raises(SyncError, match="cannot reach Health Assistant at http://health"):
-        health.sign_in(settings, EMAIL, PASSWORD, fake.transport())
+        health.sign_in(settings, EMAIL, PASSWORD, transport)
 
 
 @pytest.mark.parametrize(
@@ -103,9 +105,8 @@ def test_import_runs_the_pipeline(settings: Settings, source: Source, fake: Fake
     assert outcome.errors == []
     assert outcome.created == len(fake.imports[0]["entry"]) > 0
     assert resources == before  # the caller's records are left alone
-    assert logger.level == level and not any(
-        isinstance(h, importer._Capture) for h in logger.handlers
-    )
+    assert logger.level == level
+    assert not any(isinstance(h, importer._Capture) for h in logger.handlers)
     assert any("events" in line for line in outcome.log), outcome.log
     assert fake.events  # surgery, family history: clinical events
     assert len(fake.uploads) == 1  # the original PDF, as a document
@@ -135,7 +136,8 @@ def test_a_bundle_refused_whole_stops_the_import(
     assert not outcome.ok
     assert outcome.errors == ["invalid"]
     assert (outcome.created, outcome.updated) == (0, 0)
-    assert fake.events == {} and fake.uploads == []
+    assert fake.events == {}
+    assert fake.uploads == []
 
 
 def test_a_partly_stored_bundle_carries_on(

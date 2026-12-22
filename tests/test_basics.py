@@ -108,7 +108,9 @@ def test_document_reference_and_note() -> None:
     content = fhir.attachment(b"%PDF-", "application/pdf", "Visit")
     assert base64.b64decode(content["data"]) == b"%PDF-"
     bare = fhir.document_reference("d1", kind="Visit", when="", content=content)
-    assert "date" not in bare and "author" not in bare and "context" not in bare
+    assert "date" not in bare
+    assert "author" not in bare
+    assert "context" not in bare
     dated = fhir.document_reference(
         "d1",
         kind="Visit",

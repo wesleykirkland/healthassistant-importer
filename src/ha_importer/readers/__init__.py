@@ -1,6 +1,6 @@
 """Readers: each knows one kind of document and turns it into FHIR records.
 
-To support a new layout, add a module with a class that has
+To support a new layout, add a module with a subclass of :class:`readers.base.Reader`, which has
 
     name: str
     def matches(self, doc: Document) -> bool
@@ -12,23 +12,15 @@ reader claims. The first reader whose ``matches`` answers True reads the documen
 
 from __future__ import annotations
 
-from typing import Protocol
-
 from ha_importer.config import Settings, Source
 from ha_importer.document import Document, ReadError
 from ha_importer.model import Extraction
 from ha_importer.readers.athenapractice import AthenaPractice
+from ha_importer.readers.base import Reader
 from ha_importer.readers.fhir_json import FhirJson
 from ha_importer.readers.file_only import FileOnly
 
-
-class Reader(Protocol):
-    name: str
-
-    def matches(self, doc: Document) -> bool: ...
-
-    def read(self, doc: Document, source: Source, settings: Settings) -> Extraction: ...
-
+__all__ = ["READERS", "Reader", "read"]
 
 READERS: tuple[Reader, ...] = (FhirJson(), AthenaPractice(), FileOnly())
 

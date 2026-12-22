@@ -48,6 +48,12 @@ def test_number_text(raw: str, number: str) -> None:
         ("< = 200", ("", "200")),
         (">59", ("59", "")),
         ("see note", ("", "")),
+        ("> = 7", ("7", "")),
+        ("3--5", ("3", "-5")),
+        ("-3 - -5.5", ("-3", "-5.5")),
+        ("1-1.5x", ("1", "1")),  # the high end stops where a word boundary is
+        ("<=7.25b", ("", "7")),
+        ("15x-3", ("", "")),
     ],
 )
 def test_range(text: str, bounds: tuple[str, str]) -> None:
@@ -117,12 +123,71 @@ def test_parse_without_panels_puts_every_line_in_one() -> None:
     assert [r.panel for r in report.readings] == [1]
 
 
+@pytest.mark.parametrize(
+    ("line", "parts"),
+    [
+        ("Calcium  Corrected  9.4", ("Calcium  Corrected", "", "", "9.4", "", "")),
+        ("Sodium  x  138", ("Sodium  x", "", "", "138", "", "")),
+        ("Foo  5 a b  6", ("Foo  5 a b", "", "", "6", "", "")),
+        ("Foo  5  mg/dL 1-2", ("Foo", "", "", "5", "", "mg/dL 1-2")),  # no unit: one range
+        ("Na+  12  see  note  ", ("Na+", "", "", "12", "see", "note")),
+        ("Glucose  |H| 250 mg/dL", ("Glucose", "H", "", "250", "mg/dL", "")),
+        ("X  ((LH)) -5,,3.2", ("X", "LH", "", "-53.2", "", "")),
+        ("Sodium\t\t< 138", ("Sodium", "", "<", "138", "", "")),
+        ("Sodium  138 mEq/L 136-145", None),  # one space before the range
+        ("Sodium  138mg", None),
+        ("Sodium 138", None),
+        ("Sodium  x", None),
+        ("Sodium;  138", None),
+    ],
+)
+def test_where_the_name_ends(line: str, parts: tuple[str, ...] | None) -> None:
+    """The name runs to the first gap after which the rest reads as a result."""
+    got = [
+        (r.name, r.flag, r.comparator, r.value, r.unit, r.range_text)
+        for r in labs.parse(line).readings
+    ]
+    assert got == ([parts] if parts else [])
+
+
+@pytest.mark.parametrize(
+    ("line", "name"),
+    [
+        ("Tests: (1) Foo (a) (b)", "Foo (a)"),
+        ("Tests: (1) (X)", "(X)"),
+        ("Tests: (1) Foo (a)b)", "Foo (a)b)"),
+        ("Test: (3) CBC ()", "CBC"),
+        ("TESTS:(2)Lipids (x) .", "Lipids (x)"),
+        ("Tests: (1)   ", ""),
+        ("Tests: (1)\t", "\t"),
+        ("Tests: (1)", None),
+    ],
+)
+def test_panel_names(line: str, name: str | None) -> None:
+    panels = labs.parse(f"{line}\nSodium  1").panels
+    assert panels == ({1: name} if name is not None else {1: "Results"})
+
+
+@pytest.mark.parametrize(
+    ("line", "notes", "performer"),
+    [
+        ("Patient Note:   x  ", ["x"], ""),
+        ("Patient Note:   ", [], ""),
+        ("Performed at Lab Two  ", [], "Lab Two"),
+        ("Performed at Lab \t (1)", [], "Lab"),
+        ("Performed at Lab (A) ", [], ""),
+    ],
+)
+def test_notes_and_performer(line: str, notes: list[str], performer: str) -> None:
+    report = labs.parse(line)
+    assert report.notes == notes
+    assert report.performer == performer
+
+
 def test_a_name_with_a_colon_is_not_a_result(monkeypatch: pytest.MonkeyPatch) -> None:
-    """ROW's name leaves ':' out already; _reading refuses one too ("ID: EXAMPLE  000123"),
-    should ROW ever let one through."""
-    loose = re.compile(labs.ROW.pattern.replace("[A-Za-z0-9 .,'/%()+\\-]", "[A-Za-z0-9 :]"), re.X)
-    assert loose.pattern != labs.ROW.pattern
-    monkeypatch.setattr(labs, "ROW", loose)
+    """ROW_NAME leaves ':' out already; _reading refuses one too ("ID: EXAMPLE  000123"),
+    should ROW_NAME ever let one through."""
+    monkeypatch.setattr(labs, "ROW_NAME", re.compile(r"[A-Za-z][A-Za-z0-9 :]*"))
     report = labs.parse("ID: EXAMPLE  000123\nSodium   138 mEq/L")
     assert [r.name for r in report.readings] == ["Sodium"]
 
@@ -198,7 +263,8 @@ def test_text_layer_results_and_their_checks() -> None:
         ("warning", "the report marks it normal, but 42 against 1.6-2.6 is high"),
     ]
     assert (r["hdl#1"].comparator, r["hdl#1"].value) == (">", "59")
-    assert r["ag-ratio#1"].unit is None and r["ag-ratio#1"].unit_raw == ""
+    assert r["ag-ratio#1"].unit is None
+    assert r["ag-ratio#1"].unit_raw == ""
 
 
 def test_ocr_takes_what_two_passes_agree_on() -> None:
@@ -299,7 +365,8 @@ def test_ocr_lines_are_aligned_across_passes() -> None:
         "phosphorus#1",
         "zzqx#1",
     ]
-    assert r["bun#1"].issues == [] and r["bun#1"].name == "Urea nitrogen"
+    assert r["bun#1"].issues == []
+    assert r["bun#1"].name == "Urea nitrogen"
     assert r["calcium#1"].issues == []
     assert r["chloride#1"].issues == []  # two of three found it
     assert r["phosphorus#1"].value == "3.5"
@@ -440,7 +507,9 @@ def test_observations_without_codes_ranges_or_flags() -> None:
     hdl = _item("HDL                 <5 mg/dL").resource
     assert hdl["valueQuantity"]["comparator"] == "<"
     unknown = _item("Widgetase           12").meta
-    assert unknown["plausible"] is None and unknown["known"] is False and unknown["unit"] == ""
+    assert unknown["plausible"] is None
+    assert unknown["known"] is False
+    assert unknown["unit"] == ""
 
 
 def test_a_range_without_its_text() -> None:

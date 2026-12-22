@@ -15,9 +15,10 @@ from ha_importer.config import Settings, Source
 from ha_importer.document import Document
 from ha_importer.ids import record_id, source_key
 from ha_importer.model import Extraction, Issue, Item, PatientOnDocument
+from ha_importer.readers.base import Reader
 
 
-class FileOnly:
+class FileOnly(Reader):
     name = "file only"
 
     def matches(self, doc: Document) -> bool:

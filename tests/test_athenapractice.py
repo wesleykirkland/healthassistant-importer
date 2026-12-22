@@ -39,6 +39,20 @@ def test_header() -> None:
         "Follow up"
     )
     assert header(samples.text("Office Visit: ( 01/15/2025 )", [])).title == ""
+    # Spaces and tabs around every part.
+    spaced = header(
+        "\n".join(
+            [
+                "  Alex Rivera MD \t (  Main Office\t)  ",
+                "Office Visit: Hypothyroidism ( 01/15/2025 )",
+                "  Patient: \t Jane Q Sample   [123456]  ",
+                "DOB: 01/02/1990",
+            ]
+        )
+    )
+    assert spaced is not None
+    assert (spaced.provider, spaced.location) == ("Alex Rivera MD", "Main Office")
+    assert (spaced.patient, spaced.chart) == ("Jane Q Sample", "123456")
 
 
 def test_body_drops_the_repeated_header_and_page_numbers() -> None:
@@ -195,12 +209,44 @@ def test_an_office_visit(settings: Settings, source: Source) -> None:
     ]
 
 
+def test_medication_and_vital_lines(settings: Settings, source: Source) -> None:
+    """Where a drug's name ends, and labels and values with spaces and tabs around them."""
+    body = [
+        "Vital Signs:",
+        "  Heart rate\t: 72 /min  ",
+        "  BP Sitting :  120/80 (left arm)  ",
+        "Medication List:",
+        # The first parenthesis with directions after it ends the name.
+        "  Levothyroxine (Synthroid)(brand) 50 mcg daily",
+        "  Iron (ferrous sulfate)",
+        "  Fish oil (omega-3)\t1 capsule\t",
+        "  (OTC) Zinc (gluconate) 50 mg  ",
+        # Indented, the parenthesis may open the line; at the margin it may not.
+        "  (OTC) fish oil 1 capsule",
+        "(Rx) Aspirin 81 mg",
+    ]
+    ex = _read(samples.doc(samples.text("Telephone Note: ( 01/16/2025 )", body)), settings, source)
+    assert [(i.label, i.value) for i in _by(ex, "Vital signs")] == [
+        ("Heart rate", "72 /min"),
+        ("Blood pressure", "120/80 mmHg (BP Sitting, left arm)"),
+    ]
+    assert [(i.label, i.value) for i in _by(ex, "Active medications")] == [
+        ("Levothyroxine (Synthroid)(brand)", "50 mcg daily"),
+        ("Iron (ferrous sulfate)", "(no directions)"),
+        ("Fish oil (omega-3)", "1 capsule"),
+        ("(OTC) Zinc (gluconate)", "50 mg"),
+        ("(OTC)", "fish oil 1 capsule"),
+        ("(Rx) Aspirin 81 mg", "(no directions)"),
+    ]
+
+
 def test_a_note_that_is_not_a_visit(settings: Settings, source: Source) -> None:
     ex = _read(samples.doc(samples.PHONE), settings, source)
     assert (ex.kind, ex.title) == ("Telephone Note", "")
     assert not _by(ex, "Visit")
     for item in ex.items:
-        assert "encounter" not in item.resource and "context" not in item.resource
+        assert "encounter" not in item.resource
+        assert "context" not in item.resource
     assert [i.value for i in _by(ex, "Assessment")] == ["Vitamin D deficiency (E55.9)"]
     assert _by(ex, "Social history")[0].value == "Ex-smoker"
     assert _by(ex, "Vital signs")[0].value == "70 kg"
@@ -223,7 +269,8 @@ def test_a_bare_visit(settings: Settings, source: Source) -> None:
     )
     (visit,) = _by(ex, "Visit")
     assert visit.label == "Office Visit"
-    assert "reasonCode" not in visit.resource and "length" not in visit.resource
+    assert "reasonCode" not in visit.resource
+    assert "length" not in visit.resource
     assert _by(ex, "Note")[0].resource["date"] == "2025-01-15T00:00:00Z"
     assert ex.skipped == []
 
@@ -284,7 +331,8 @@ def test_a_lab_report_read_by_ocr(settings: Settings, source: Source) -> None:
     assert potassium.value.startswith("4.1 mEq/L")
     assert potassium.meta["read_as"] == ["4.1", "4.7"]
     (report,) = _by(ex, "Lab reports")
-    assert "conclusion" not in report.resource and "issued" not in report.resource
+    assert "conclusion" not in report.resource
+    assert "issued" not in report.resource
 
 
 def test_ocr_passes_that_misread_a_panel_agree_on_it(settings: Settings, source: Source) -> None:

@@ -49,7 +49,9 @@ def _sign_in(client: TestClient) -> None:
     assert r.status_code == 303
     assert r.headers["location"] == "/"
     cookie = r.headers["set-cookie"]
-    assert "HttpOnly" in cookie and "SameSite=strict" in cookie
+    assert "HttpOnly" in cookie
+    assert "SameSite=strict" in cookie
+    assert "Secure" not in cookie  # plain http: a Secure cookie would never come back
 
 
 def _upload(client: TestClient, *files: tuple[str, bytes], chart: str = PATIENT_ID):
@@ -97,6 +99,16 @@ def test_signing_in_and_out(client: TestClient, fake: FakeHA) -> None:
     assert client.post("/logout", follow_redirects=False).status_code == 303
 
 
+def test_the_cookie_is_secure_over_https(settings: Settings, fake: FakeHA) -> None:
+    client = TestClient(create_app(settings, fake.transport()), base_url="https://localhost")
+    r = client.post("/login", data={"email": EMAIL, "password": PASSWORD}, follow_redirects=False)
+    assert r.status_code == 303
+    cookie = r.headers["set-cookie"]
+    assert "Secure" in cookie
+    assert "HttpOnly" in cookie
+    assert "Read documents" in client.get("/").text  # it comes back: still signed in
+
+
 def test_login_page_without_an_address(fake: FakeHA) -> None:
     client = TestClient(create_app(Settings(), fake.transport()), base_url="http://localhost")
     assert "address is not set" in client.get("/").text
@@ -130,7 +142,8 @@ def test_pages_need_a_session(client: TestClient) -> None:
         client.get("/review/nope", follow_redirects=False),
         client.post("/review/nope", follow_redirects=False),
     ):
-        assert r.status_code == 303 and r.headers["location"] == "/"
+        assert r.status_code == 303
+        assert r.headers["location"] == "/"
 
 
 def test_read_needs_a_chart_and_a_provider(client: TestClient) -> None:
@@ -191,7 +204,8 @@ def test_review_correct_and_import(client: TestClient, fake: FakeHA) -> None:
         "read_documents:2": "on",
     }
     r = client.post(url, data=form, follow_redirects=False)
-    assert r.status_code == 303 and r.headers["location"] == url
+    assert r.status_code == 303
+    assert r.headers["location"] == url
     page = client.get(url).text
     assert "Potassium: &#39;thirty&#39; is not a number" in page
 
@@ -249,7 +263,8 @@ def test_a_record_health_assistant_would_refuse(client: TestClient, fake: FakeHA
         page = client.get(url).text
         assert page.count("Health Assistant would refuse it (FHIR validation)") == 1
         assert "has a problem to fix first" not in page
-        assert 'class="issue error"' in page and "valueQuantity.value" in page
+        assert 'class="issue error"' in page
+        assert "valueQuantity.value" in page
         ticked = re.findall(r'name="include" value="([^"]+)"', page)
         assert ticked == ["0:Observation/o1"]  # no box to tick the refused one in
     client.post(

@@ -67,10 +67,16 @@ class Settings:
 
 def _sources(raw: Any, problems: list[str]) -> tuple[Source, ...]:
     if raw is None:
-        return (Source(*UPLOADS),)
-    if not isinstance(raw, list) or not raw:
+        out = [Source(*UPLOADS)]
+    elif not isinstance(raw, list) or not raw:
         problems.append("source: expected one or more [[source]] tables")
-        return ()
+        out = []
+    else:
+        out = _source_tables(raw, problems)
+    return tuple(out)
+
+
+def _source_tables(raw: list[Any], problems: list[str]) -> list[Source]:
     out: list[Source] = []
     for n, table in enumerate(raw, 1):
         if not isinstance(table, dict):
@@ -89,7 +95,7 @@ def _sources(raw: Any, problems: list[str]) -> tuple[Source, ...]:
             problems.append(f"source #{n}: id {sid!r} is used twice")
             continue
         out.append(Source(sid, name.strip()))
-    return tuple(out)
+    return out
 
 
 def _zone(name: str, problems: list[str]) -> str:

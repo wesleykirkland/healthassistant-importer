@@ -16,6 +16,7 @@ from ha_importer.config import Settings, Source
 from ha_importer.document import FHIR_JSON, Document
 from ha_importer.ids import record_id, source_key
 from ha_importer.model import Extraction, Issue, Item, PatientOnDocument, Skipped
+from ha_importer.readers.base import Reader
 
 _SECTIONS = {
     "Observation": "Results and readings",
@@ -89,7 +90,7 @@ def _patient(resources: list[dict[str, Any]]) -> PatientOnDocument:
     )
 
 
-class FhirJson:
+class FhirJson(Reader):
     name = "FHIR JSON"
 
     def matches(self, doc: Document) -> bool:

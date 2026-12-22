@@ -38,13 +38,16 @@ from ha_importer.config import Settings, Source
 from ha_importer.document import Document, has_text
 from ha_importer.ids import record_id, source_key
 from ha_importer.model import Extraction, Issue, Item, PatientOnDocument, Skipped
+from ha_importer.readers.base import Reader
 
-HEADER = re.compile(r"^\s*(?P<provider>[^()]+?)\s*\(\s*(?P<location>[^()]+?)\s*\)\s*$")
+# The provider and location keep the spaces around them (the caller strips them): a
+# pattern that left them out would backtrack over every run of spaces.
+HEADER = re.compile(r"^(?P<provider>[^()]+)\((?P<location>[^()]+)\)\s*$")
 TITLE = re.compile(
     r"^\s*(?P<kind>[A-Za-z][A-Za-z /&-]{1,40}?):\s*(?P<title>.*?)\s*"
     r"\(\s*(?P<date>\d{1,2}/\d{1,2}/\d{4})\s*\)\s*$"
 )
-PATIENT = re.compile(r"^\s*Patient:\s*(?P<name>.+?)\s*\[(?P<chart>[A-Za-z0-9-]+)\]\s*$")
+PATIENT = re.compile(r"^\s*Patient:(?P<name>.+)\[(?P<chart>[A-Za-z0-9-]++)\]\s*$")
 DOB = re.compile(r"^\s*DOB:\s*(?P<dob>\d{1,2}/\d{1,2}/\d{4})\s*$")
 PAGE = re.compile(r"^\s*Page \d+ of \d+\s*$", re.I)
 
@@ -99,7 +102,7 @@ def tidy(lines: list[str]) -> str:
     return re.sub(r"\n\s*\n(\s*\n)+", "\n\n", text)
 
 
-class AthenaPractice:
+class AthenaPractice(Reader):
     name = "athenaPractice chart document"
 
     def matches(self, doc: Document) -> bool:
@@ -162,19 +165,54 @@ def _lab(doc: Document, head: Header, source: Source, settings: Settings) -> Ext
     reports = [labs.parse(p) for p in passes]
     results = labs.consensus(reports, ocr=ocr)
     collected = next((r.collected for r in reports if r.collected), None)
-    when = (
-        (
-            fhir.us_datetime(collected[0], collected[1], settings.zone)
-            if collected and collected[1]
-            else ""
-        )
-        or (fhir.us_date(collected[0]) if collected else "")
-        or head.date
-    )
+    when = _collected_when(collected, settings) or head.date
     notes = next((r.notes for r in reports if r.notes), [])
     performer = next((r.performer for r in reports if r.performer), "")
     chart = head.chart
 
+    items, by_panel, skipped = _lab_results(results, chart, when, notes, ocr=ocr)
+    panels = labs.panel_names(reports)
+    conclusion = "; ".join([*notes, *([f"Performed at {performer}"] if performer else [])])
+    for n, members in by_panel.items():
+        rid = record_id(chart, "lab-panel", when, str(n))
+        report = _panel_report(rid, panels.get(n, "Results"), when, members, conclusion)
+        items.append(
+            Item(
+                section="Lab reports",
+                label=panels.get(n, "Results"),
+                value=f"{len(members)} results",
+                resource=report,
+            )
+        )
+    items.append(_file_item(doc, head, record_id(chart, "file", head.date, head.kind), None))
+    if not results:
+        skipped.append(Skipped("Results", "no results lines found in this report"))
+    return Extraction(
+        reader=AthenaPractice.name,
+        kind="Lab report",
+        title=head.title,
+        date=head.date,
+        source_key=source_key(source),
+        patient=_patient(head),
+        items=items,
+        skipped=skipped,
+        how_read=f"OCR, {len(passes)} passes compared" if ocr else "text layer",
+    )
+
+
+def _collected_when(collected: tuple[str, str] | None, settings: Settings) -> str:
+    """When the samples were collected: the date and time, else the date ("" for none)."""
+    if not collected:
+        return ""
+    date, time = collected
+    # An unreadable time still leaves the day.
+    return (fhir.us_datetime(date, time, settings.zone) if time else "") or fhir.us_date(date)
+
+
+def _lab_results(
+    results: list[labs.Result], chart: str, when: str, notes: list[str], *, ocr: bool
+) -> tuple[list[Item], dict[int, list[Item]], list[Skipped]]:
+    """The results' records, and each panel's members (by panel number)."""
     items: list[Item] = []
     by_panel: dict[int, list[Item]] = {}
     skipped: list[Skipped] = []
@@ -198,44 +236,24 @@ def _lab(doc: Document, head: Header, source: Source, settings: Settings) -> Ext
         items.append(entry)
         first.setdefault(same, entry)
         by_panel.setdefault(result.panel, []).append(entry)
-    panels = labs.panel_names(reports)
-    for n, members in by_panel.items():
-        report = {
-            "resourceType": "DiagnosticReport",
-            "id": record_id(chart, "lab-panel", when, str(n)),
-            "status": "final",
-            "category": fhir.category(fhir.V2_0074, "LAB", "Laboratory"),
-            "code": {"text": panels.get(n, "Results")},
-            "effectiveDateTime": when,
-            "result": [fhir.ref(m.resource, m.label) for m in members],
-        }
-        if "T" in when:
-            report["issued"] = when
-        conclusion = "; ".join([*notes, *([f"Performed at {performer}"] if performer else [])])
-        if conclusion:
-            report["conclusion"] = conclusion
-        items.append(
-            Item(
-                section="Lab reports",
-                label=panels.get(n, "Results"),
-                value=f"{len(members)} results",
-                resource=report,
-            )
-        )
-    items.append(_file_item(doc, head, record_id(chart, "file", head.date, head.kind), None))
-    if not results:
-        skipped.append(Skipped("Results", "no results lines found in this report"))
-    return Extraction(
-        reader=AthenaPractice.name,
-        kind="Lab report",
-        title=head.title,
-        date=head.date,
-        source_key=source_key(source),
-        patient=_patient(head),
-        items=items,
-        skipped=skipped,
-        how_read=f"OCR, {len(passes)} passes compared" if ocr else "text layer",
-    )
+    return items, by_panel, skipped
+
+
+def _panel_report(rid: str, name: str, when: str, members: list[Item], conclusion: str) -> dict:
+    report = {
+        "resourceType": "DiagnosticReport",
+        "id": rid,
+        "status": "final",
+        "category": fhir.category(fhir.V2_0074, "LAB", "Laboratory"),
+        "code": {"text": name},
+        "effectiveDateTime": when,
+        "result": [fhir.ref(m.resource, m.label) for m in members],
+    }
+    if "T" in when:
+        report["issued"] = when
+    if conclusion:
+        report["conclusion"] = conclusion
+    return report
 
 
 # ---- chart notes (visits and the rest) -----------------------------------------
@@ -268,14 +286,18 @@ PROBLEM = re.compile(
     re.I,
 )
 MINUTES = re.compile(r"^\s*(?P<min>\d{1,3})\s*min(?:utes)?\s+in\s+encounter", re.I)
-MEDICATION = re.compile(r"^\s*(?P<drug>.+?\([^()]+\))\s+(?P<sig>\S.*?)\s*$")
+# The parenthesis that ends a drug's name, as in "Vitamin D3 (cholecalciferol) 1000 unit":
+# one with directions after it (see _medication for which one).
+MEDICATION = re.compile(r"\([^()]+\)(?=\s+\S)")
 SIGNED = re.compile(
     r"Electronically signed by (?P<who>.+?) on (?P<date>\d{1,2}/\d{1,2}/\d{4})"
     r"(?: at (?P<time>\d{1,2}:\d{2}\s*[AP]M))?",
     re.I,
 )
-VITAL = re.compile(r"^\s*(?P<label>[A-Za-z][A-Za-z0-9 .()/-]*?)\s*:\s+(?P<rest>\S.*?)\s*$")
-VALUE = re.compile(r"^(?P<value>\d+(?:\.\d+)?)\s*(?P<unit>.*)$")
+# Possessive quantifiers (*+, ++, ?+) never give back what they took, so there is no
+# backtracking between the parts; the label and rest keep spaces the caller strips.
+VITAL = re.compile(r"^\s*(?P<label>[A-Za-z][A-Za-z0-9 .()/-]*+)\s*:\s+(?P<rest>\S.*)$")
+VALUE = re.compile(r"^(?P<value>\d++(?:\.\d++)?+)\s*+(?P<unit>.*)$")
 PRESSURE = re.compile(r"^(?P<sys>\d{2,3})\s*/\s*(?P<dia>\d{2,3})(?:\s*\((?P<site>[^)]+)\))?")
 VITAL_LABELS = {
     "height": "height",
@@ -320,6 +342,37 @@ def _entries(lines: list[str]) -> list[str]:
         for line in lines
         if line.strip() and not REVIEWED.search(line) and not line.strip().endswith(":")
     ]
+
+
+def _relatives(lines: list[str]) -> list[tuple[str, list[str]]]:
+    """Family history as (relative, their conditions): a relative at the margin, then
+    their conditions indented under them."""
+    relation, conditions = "", []
+    groups: list[tuple[str, list[str]]] = []
+    for line in lines:
+        if not line.strip():
+            continue
+        if line[:1] not in (" ", "\t"):
+            if relation:
+                groups.append((relation, conditions))
+            relation, conditions = line.strip(), []
+        else:
+            conditions.append(line.strip())
+    if relation:
+        groups.append((relation, conditions))
+    return groups
+
+
+def _medication(line: str) -> tuple[str, str]:
+    """A medication line as (drug, directions); a line with no directions is all drug."""
+    text = line.lstrip()
+    # The name runs to the first parenthesis after its first character that has
+    # directions after it. Failing that, an indented line may start with one: the
+    # indent then stands for the name's first character.
+    m = MEDICATION.search(text, 1) or (MEDICATION.match(text) if text != line else None)
+    if m is None:
+        return line.strip(), ""
+    return text[: m.end()].strip(), text[m.end() :].strip()
 
 
 class _Note:
@@ -428,20 +481,7 @@ class _Note:
             )
 
     def family(self, lines: list[str]) -> None:
-        relation, conditions = "", []
-        groups: list[tuple[str, list[str]]] = []
-        for line in lines:
-            if not line.strip():
-                continue
-            if line[:1] not in (" ", "\t"):
-                if relation:
-                    groups.append((relation, conditions))
-                relation, conditions = line.strip(), []
-            else:
-                conditions.append(line.strip())
-        if relation:
-            groups.append((relation, conditions))
-        for relation, conds in groups:
+        for relation, conds in _relatives(lines):
             code = RELATIONS.get(relation.lower())
             rel = (
                 fhir.concept(relation, fhir.ROLE_CODE, code[0], code[1])
@@ -490,12 +530,12 @@ class _Note:
             m = VITAL.match(line)
             if not m:
                 continue
-            label = m["label"].strip().lower()
-            if label.startswith(("bp", "blood pressure")):
-                self.pressure(m["label"].strip(), m["rest"], line)
+            label, rest = m["label"].strip(), m["rest"].rstrip()
+            if label.lower().startswith(("bp", "blood pressure")):
+                self.pressure(label, rest, line)
                 continue
-            key = VITAL_LABELS.get(label)
-            value = VALUE.match(m["rest"])
+            key = VITAL_LABELS.get(label.lower())
+            value = VALUE.match(rest)
             if key is None or value is None:
                 continue
             vital = VITALS[key]
@@ -581,8 +621,7 @@ class _Note:
         for line in lines:
             if not line.strip():
                 continue
-            m = MEDICATION.match(line)
-            drug, sig = (m["drug"].strip(), m["sig"]) if m else (line.strip(), "")
+            drug, sig = _medication(line)
             res = {
                 "resourceType": "MedicationStatement",
                 "id": record_id(self.chart, "medication", drug),

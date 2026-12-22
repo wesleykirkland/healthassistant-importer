@@ -9,6 +9,9 @@
   {% else %}
   <p><a href="/">Read more documents</a></p>
   {% endif %}
+  {% if batch.existing and not batch.done %}
+  {% for w in batch.existing.warnings %}<p class="warn">{{ w }}</p>{% endfor %}
+  {% endif %}
 </section>
 
 <form method="post" action="/review/{{ batch.id }}">
@@ -55,6 +58,12 @@
   <label class="inline"><input type="checkbox" name="read_documents:{{ i }}" {% if upload.read_documents %}checked{% endif %}> Let Health Assistant read this file (its OCR and AI extraction; you review the results there)</label>
   {% endif %}
 
+  {% if plan.already_imported or plan.duplicates %}
+  <p class="small already-count">Already in Health Assistant:
+    {%- if plan.already_imported %} {{ plan.already_imported }} imported before (will be updated){% endif %}
+    {%- if plan.already_imported and plan.duplicates %};{% endif %}
+    {%- if plan.duplicates %} {{ plan.duplicates|length }} possible duplicate{{ '' if plan.duplicates|length == 1 else 's' }} from elsewhere, unticked unless you tick {{ 'it' if plan.duplicates|length == 1 else 'them' }}{% endif %}.</p>
+  {% endif %}
   <table class="rows">
     <thead><tr><th></th><th>Found in</th><th>What</th><th>Value as read</th><th>In Health Assistant</th></tr></thead>
     <tbody>
@@ -77,7 +86,10 @@
         {% for issue in item.issues %}<div class="issue {{ issue.level }}">{{ issue.message }}</div>{% endfor %}
         {% for error in row.errors %}<div class="issue error">{{ error }}</div>{% endfor %}
       </td>
-      <td>{% if row.imported %}{{ row.destination }}{% else %}<span class="muted">not imported: {{ row.reason }}</span>{% endif %}</td>
+      <td>
+        {% if row.imported %}{{ row.destination }}{% else %}<span class="muted">not imported: {{ row.reason }}</span>{% endif %}
+        {% if row.already %}<div class="already {{ 'dup' if row.duplicate else 'ours' }}">{{ row.already }}</div>{% endif %}
+      </td>
     </tr>
     {% endfor %}
     </tbody>
