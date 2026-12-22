@@ -360,7 +360,7 @@ def _unit(unit_raw: str, test: Test | None, issues: list[Issue], ocr: bool) -> U
     unit, exact = find_unit(unit_raw, test.units if test else ())
     if unit is None:
         issues.append(Issue("warning", f"unit {unit_raw!r} not recognised: kept as printed"))
-    elif test and test.units and norm_unit_key(unit) not in test.units:
+    elif test and not test.reports_in(unit):
         issues.append(
             Issue("warning", f"{unit.display} is not a unit {test.display} is reported in")
         )
@@ -427,11 +427,6 @@ def consensus(reports: list[Report], *, ocr: bool) -> list[Result]:
             _check(result, ocr)
         out.append(result)
     return out
-
-
-def norm_unit_key(unit: Unit) -> str:
-    """The UNITS key of a unit (its display spelling, as the table keys it)."""
-    return re.sub(r"\s+", "", unit.display).lower()
 
 
 def _range_json(result: Result) -> list[dict[str, Any]] | None:

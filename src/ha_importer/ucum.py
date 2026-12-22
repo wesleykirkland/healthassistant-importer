@@ -24,99 +24,72 @@ from importlib.resources import files
 
 _NS = "{http://unitsofmeasure.org/ucum-essence}"
 
-# A lab's spelling of an atom (lower case) -> the UCUM it means. Checked before UCUM's
-# own atoms, so these win where UCUM reads the letters another way (u, AU, K, in).
+# UCUM -> how labs spell it (lower case). Checked before UCUM's own atoms, so these
+# win where UCUM reads the letters another way (u, AU, K, in).
+_LAB_SPELLINGS: dict[str, tuple[str, ...]] = {
+    "ug": ("mcg",),
+    "uL": ("mcl",),
+    "umol": ("mcmol",),
+    "[IU]": ("iu",),
+    "k[IU]": ("kiu",),
+    "m[IU]": ("miu",),
+    "u[IU]": ("uiu", "mciu"),
+    "U": ("u",),
+    "kU": ("ku",),
+    "mU": ("mu",),
+    "[arb'U]": ("au",),
+    "[EU]": ("eu",),
+    "[ELU]": ("elu",),
+    "[GPL'U]": ("gpl",),
+    "[MPL'U]": ("mpl",),
+    "[APL'U]": ("apl",),
+    "[CFU]": ("cfu",),
+    "[ppm]": ("ppm",),
+    "[ppb]": ("ppb",),
+    "[pH]": ("ph",),
+    "h": ("hr", "hrs", "hour", "hours"),
+    "s": ("sec", "secs", "second", "seconds"),
+    "min": ("mins", "minute", "minutes"),
+    "d": ("day", "days"),
+    "wk": ("week", "weeks", "wks"),
+    "mo": ("month", "months", "mos"),
+    "a": ("yr", "yrs", "year", "years"),
+    "mm[Hg]": ("mmhg",),
+    "cm[H2O]": ("cmh2o",),
+    "[lb_av]": ("lb", "lbs", "pound", "pounds"),
+    "[oz_av]": ("oz", "ounce", "ounces"),
+    "[in_i]": ("in", "inch", "inches"),
+    "[ft_i]": ("ft", "foot", "feet"),
+    "[degF]": ("degf",),
+    "Cel": ("degc",),
+    "[HPF]": ("hpf",),
+    "[LPF]": ("lpf",),
+    "{cells}": ("cell", "cells"),
+    "{copies}": ("copies",),
+    "{ratio}": ("ratio",),
+    "{index}": ("index",),
+    "{titer}": ("titer",),
+    "{beats}": ("beats",),
+    "{breaths}": ("breaths",),
+    "10*3": ("k", "thou"),
+    "10*6": ("mil", "mill"),
+    "mL": ("cc",),
+    "g": ("gm", "gms", "gram", "grams"),
+    "kg": ("kgs",),
+}
+# A lab's spelling of an atom -> the UCUM it means.
 LAB_ATOMS: dict[str, str] = {
-    "mcg": "ug",
-    "mcl": "uL",
-    "mcmol": "umol",
-    "iu": "[IU]",
-    "kiu": "k[IU]",
-    "miu": "m[IU]",
-    "uiu": "u[IU]",
-    "mciu": "u[IU]",
-    "u": "U",
-    "ku": "kU",
-    "mu": "mU",
-    "au": "[arb'U]",
-    "eu": "[EU]",
-    "elu": "[ELU]",
-    "gpl": "[GPL'U]",
-    "mpl": "[MPL'U]",
-    "apl": "[APL'U]",
-    "cfu": "[CFU]",
-    "ppm": "[ppm]",
-    "ppb": "[ppb]",
-    "ph": "[pH]",
-    "hr": "h",
-    "hrs": "h",
-    "hour": "h",
-    "hours": "h",
-    "sec": "s",
-    "secs": "s",
-    "second": "s",
-    "seconds": "s",
-    "mins": "min",
-    "minute": "min",
-    "minutes": "min",
-    "day": "d",
-    "days": "d",
-    "week": "wk",
-    "weeks": "wk",
-    "wks": "wk",
-    "month": "mo",
-    "months": "mo",
-    "mos": "mo",
-    "yr": "a",
-    "yrs": "a",
-    "year": "a",
-    "years": "a",
-    "mmhg": "mm[Hg]",
-    "cmh2o": "cm[H2O]",
-    "lb": "[lb_av]",
-    "lbs": "[lb_av]",
-    "pound": "[lb_av]",
-    "pounds": "[lb_av]",
-    "oz": "[oz_av]",
-    "ounce": "[oz_av]",
-    "ounces": "[oz_av]",
-    "in": "[in_i]",
-    "inch": "[in_i]",
-    "inches": "[in_i]",
-    "ft": "[ft_i]",
-    "foot": "[ft_i]",
-    "feet": "[ft_i]",
-    "degf": "[degF]",
-    "degc": "Cel",
-    "hpf": "[HPF]",
-    "lpf": "[LPF]",
-    "cell": "{cells}",
-    "cells": "{cells}",
-    "copies": "{copies}",
-    "ratio": "{ratio}",
-    "index": "{index}",
-    "titer": "{titer}",
-    "beats": "{beats}",
-    "breaths": "{breaths}",
-    "k": "10*3",
-    "thou": "10*3",
-    "mil": "10*6",
-    "mill": "10*6",
-    "cc": "mL",
-    "gm": "g",
-    "gms": "g",
-    "gram": "g",
-    "grams": "g",
-    "kgs": "kg",
+    spelling: code for code, spellings in _LAB_SPELLINGS.items() for spelling in spellings
 }
 
 # Of two UCUM codes for one unit, the one written.
 _PREFERRED = {"l": "L", "[iU]": "[IU]"}
 
-_POWER = re.compile(r"[x×*]?10[\^*eE]([+-]?\d+)")
-_COMPONENT = re.compile(r"(?P<atom>.+?)(?P<exp>[+-]?\d+)?(?P<note>\{[^{}]*\})?")
-_NOTES = re.compile(r"\{[^{}]*\}")
-_PER_COUNT = re.compile(r"(\d+)([A-Za-z\[].*)")
+_POWER = re.compile(r"[x\u00d7*]?10[\^*eE]([+-]?\d++)")
+_NOTES = re.compile(r"\{[^{}]*+\}")
+# An integer, which LOINC also annotates: "/100{WBCs}".
+_FACTOR = re.compile(r"\d++(?:\{[^{}]*+\})?")
+_PER_COUNT = re.compile(r"(\d++)([A-Za-z\[].*+)")
 
 
 @dataclass(frozen=True)
@@ -192,16 +165,28 @@ def _component(text: str, table: _Table) -> str | None:
     if text.startswith("(") and text.endswith(")"):
         inner = _term(text[1:-1], table)
         return f"({inner})" if inner else None
-    if text.isdigit() or _NOTES.fullmatch(text):
+    if _FACTOR.fullmatch(text) or _NOTES.fullmatch(text):
         return text
     per = _PER_COUNT.fullmatch(text)
     if per:  # "24h" in mg/24h: UCUM's mg/(24.h)
         inner = _component(per[2], table)
         return f"({per[1]}.{inner})" if inner else None
-    m = _COMPONENT.fullmatch(text)
-    assert m is not None  # any non-empty text matches: the atom takes what is left
-    atom = _atom(m["atom"], table)
-    return None if atom is None else atom + (m["exp"] or "") + (m["note"] or "")
+    symbol, exponent, note = _pieces(text)
+    atom = _atom(symbol, table)
+    return None if atom is None else atom + exponent + note
+
+
+def _pieces(text: str) -> tuple[str, str, str]:
+    """A component's atom, exponent and annotation: "m2{body}" is m, 2, {body}."""
+    note = ""
+    if text.endswith("}") and "{" in text:
+        text, note = text[: text.rindex("{")], text[text.rindex("{") :]
+    end = len(text)
+    while end > 1 and text[end - 1].isdigit():
+        end -= 1
+    if len(text) > end > 1 and text[end - 1] in "+-":
+        end -= 1
+    return text[:end], text[end:], note
 
 
 def _term(term: str, table: _Table) -> str | None:
@@ -247,9 +232,9 @@ def display(code: str) -> str:
     """A UCUM code as a person reads it: 10*3/uL as 10^3/uL, [IU]/L as IU/L, mm[Hg]
     as mmHg, [lb_av] as lb, {cells}/uL as cells/uL, mg/g{creat} as mg/g creat."""
     shown = code.replace("10*", "10^").replace("[arb'U]", "AU")
-    shown = re.sub(r"\[([^\]_']+)[^\]]*\]", r"\1", shown)
+    shown = re.sub(r"\[([^\]_']++)[^\]]*+\]", r"\1", shown)
     shown = re.sub(r"(?<=[^./(])\{", " ", shown)  # mg/g{creat}: "mg/g creat"
-    shown = re.sub(r"\((\d+)\.([^()]+)\)", r"\1 \2", shown)  # mg/(24.h): "mg/24 h"
+    shown = re.sub(r"\((\d++)\.([^()]++)\)", r"\1 \2", shown)  # mg/(24.h): "mg/24 h"
     return shown.replace("{", "").replace("}", "")
 
 

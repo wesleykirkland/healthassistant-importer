@@ -23,6 +23,28 @@ the same import code as yourphr-sync (`phr_sync`), so its records look the same.
 
 To support another layout, add a reader: see `src/ha_importer/readers/__init__.py`.
 
+### Lab codes and units
+
+A lab result gets a LOINC code when its printed name is one of the 160-odd tests in
+`src/ha_importer/codes.py`: the metabolic panel, blood count with differential,
+lipids, thyroid, iron studies, hormones, vitamins, coagulation, urine chemistry,
+tumor and cardiac markers. Any other test is still imported, under its printed name
+and without a code. To give it one, add it to `TESTS`. The table, not LOINC, picks
+the code, because LOINC has dozens of codes a report could mean by "Sodium" (serum,
+blood, urine, 24-hour urine, ...).
+
+Units are kept with their UCUM code. The usual lab spellings (`x10E3/uL`, `mcg/dL`,
+`mIU/mL`) are in the table; any other unit is read by UCUM's grammar and its full
+table of units, which ships with the app.
+
+LOINC's own table is optional. Download it from
+[loinc.org](https://loinc.org/downloads/) (free, with an account) and set
+`loinc_table` to the zip or to its `LoincTable/Loinc.csv`. Then `ha-importer check`
+checks every code the app uses against it. A FHIR file's LOINC-coded record with no
+name of its own is shown by LOINC's name, and a code LOINC does not have, or has
+deprecated, is flagged. Without the table, a mistyped LOINC code is still caught by
+its check digit.
+
 ## The confirmation screen
 
 For each document it shows:
@@ -65,6 +87,9 @@ docker run --rm -p 127.0.0.1:8765:8765 \
   ghcr.io/wesleykirkland/healthassistant-importer:latest
 ```
 
+To use LOINC's table in the container, mount it too:
+`-v ~/Downloads/Loinc_2.81.zip:/data/loinc.zip:ro -e HA_IMPORTER_LOINC=/data/loinc.zip`.
+
 Sign in with a Health Assistant account that has the **Manager** role and no MFA:
 the import endpoint accepts no API token, and an admin must use MFA. The account is
 used only for the session; nothing is saved.
@@ -74,7 +99,7 @@ From the command line, without importing anything:
 ```sh
 uv run ha-importer read visit.pdf labs.pdf             # what would be imported, and where
 uv run ha-importer read --json --resources visit.pdf   # the FHIR too
-uv run ha-importer check                               # config and tools; exit 2 when unusable
+uv run ha-importer check                               # config, tools, LOINC; exit 2 when unusable
 ```
 
 ## Privacy
@@ -107,3 +132,14 @@ publishes `ghcr.io/wesleykirkland/healthassistant-importer` and tags it.
 ## License
 
 GPL-3.0-only (as yourphr-sync and Health Assistant).
+
+`src/ha_importer/data/ucum-essence.xml` is the Unified Code for Units of Measure
+(UCUM), Copyright © Regenstrief Institute, Inc. All rights reserved. It is shipped
+unmodified under the UCUM License (`src/ha_importer/data/UCUM-LICENSE.md`,
+<https://unitsofmeasure.org/license>), without warranties of any kind.
+
+This material contains content from LOINC (<https://loinc.org>). LOINC is copyright
+© Regenstrief Institute, Inc. and the Logical Observation Identifiers Names and Codes
+(LOINC) Committee and is available at no cost under the license at
+<https://loinc.org/license>. LOINC® is a registered United States trademark of
+Regenstrief Institute, Inc. LOINC's table itself is not shipped.

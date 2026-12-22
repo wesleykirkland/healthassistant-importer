@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import date
+from pathlib import Path
 
 import pdfgen
 import pytest
 import samples
 
 from ha_importer import readers
+from ha_importer.codes import LOINC
 from ha_importer.config import Settings, Source
 from ha_importer.document import Document, ReadError
 from ha_importer.ids import record_id
@@ -148,6 +151,58 @@ def test_a_single_resource_and_an_unnamed_patient(settings: Settings, source: So
     ex = FhirJson().read(_json([{"resourceType": "Patient", "id": "p"}]), source, settings)
     assert (ex.patient.name, ex.patient.birth_date) == ("", "")
     assert ex.items == []
+
+
+def test_loinc_codes_are_checked(
+    settings: Settings, source: Source, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def obs(code: str, text: str = "") -> dict:
+        concept: dict = {"coding": [{"system": LOINC, "code": code}, {"code": "x"}, "junk"]}
+        if text:
+            concept["text"] = text
+        return {"resourceType": "Observation", "id": code, "code": concept}
+
+    bundle = [obs("2951-2"), obs("2951-3"), obs("1-8", "Old test"), obs("9-1"), OBSERVATION]
+    # Without LOINC's table: only the check digit
+    items = FhirJson().read(_json(bundle), source, settings).items
+    assert [i.label for i in items] == ["Observation"] * 2 + [
+        "Old test",
+        "Observation",
+        "Potassium",
+    ]
+    assert [[x.message for x in i.issues] for i in items] == [
+        [],
+        ["LOINC 2951-3 is not a LOINC code (check digit)"],
+        [],
+        [],
+        [],
+    ]
+    # With it: LOINC's name for a resource with none, and codes it lacks or retired
+    table = tmp_path / "Loinc.csv"
+    table.write_text(
+        "LOINC_NUM,LONG_COMMON_NAME,STATUS\n"
+        "2951-2,Sodium [Moles/volume] in Serum or Plasma,ACTIVE\n"
+        "1-8,Old test,DEPRECATED\n"
+    )
+    with_loinc = replace(settings, loinc_table=str(table))
+    items = FhirJson().read(_json(bundle), source, with_loinc).items
+    assert [i.label for i in items] == [
+        "Sodium [Moles/volume] in Serum or Plasma",
+        "Observation",
+        "Old test",
+        "Observation",
+        "Potassium",
+    ]
+    assert [[(x.level, x.message) for x in i.issues] for i in items] == [
+        [],
+        [("warning", "LOINC 2951-3 is not a LOINC code (check digit)")],
+        [("info", "LOINC 1-8 is deprecated in LOINC")],
+        [("warning", "LOINC 9-1 is not in LOINC's table")],
+        [],
+    ]
+    # A table that cannot be read is as none (ha-importer check says why)
+    broken = replace(settings, loinc_table=str(tmp_path / "absent.csv"))
+    assert FhirJson().read(_json(bundle), source, broken).items[0].label == "Observation"
 
 
 def test_fhir_reader_only_takes_json() -> None:

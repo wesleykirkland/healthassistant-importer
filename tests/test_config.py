@@ -25,6 +25,7 @@ def test_a_full_file(tmp_path: Path) -> None:
         'timezone = "America/New_York"\n'
         'allowed_hosts = ["127.0.0.1", "importer.example.test"]\n'
         "max_upload_mb = 5\n"
+        'loinc_table = " ~/loinc/Loinc.csv "\n'
         "[[source]]\n"
         'id = "endo"\n'
         'name = "  Example Endocrinology  "\n'
@@ -35,6 +36,7 @@ def test_a_full_file(tmp_path: Path) -> None:
     assert settings.zone.key == "America/New_York"
     assert settings.allowed_hosts == ("127.0.0.1", "importer.example.test")
     assert settings.max_upload_mb == 5
+    assert settings.loinc_table == "~/loinc/Loinc.csv"
     assert settings.sources == (Source("endo", "Example Endocrinology"),)
 
 
@@ -44,12 +46,16 @@ def test_the_environment_overrides_the_file() -> None:
         "HA_HOST": "ha.internal.test",
         "HA_IMPORTER_TIMEZONE": "Europe/Paris",
         "HA_IMPORTER_ALLOWED_HOSTS": "localhost, importer.example.test",
+        "HA_IMPORTER_LOINC": "/data/Loinc.zip",
     }
-    settings = config.parse({"ha_url": "http://other.example.test"}, env)
+    settings = config.parse(
+        {"ha_url": "http://other.example.test", "loinc_table": "/elsewhere.csv"}, env
+    )
     assert settings.ha_url == "http://ha.example.test"
     assert settings.ha_host == "ha.internal.test"
     assert settings.timezone == "Europe/Paris"
     assert settings.allowed_hosts == ("localhost", "importer.example.test")
+    assert settings.loinc_table == "/data/Loinc.zip"
 
 
 def test_parse_reads_os_environ_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -67,6 +73,7 @@ def test_parse_reads_os_environ_by_default(monkeypatch: pytest.MonkeyPatch) -> N
         ({"max_upload_mb": 0}, "max_upload_mb"),
         ({"max_upload_mb": True}, "max_upload_mb"),
         ({"max_upload_mb": "5"}, "max_upload_mb"),
+        ({"loinc_table": ["Loinc.csv"]}, "loinc_table: expected the path"),
         ({"source": []}, "expected one or more [[source]] tables"),
         ({"source": {"id": "x"}}, "expected one or more [[source]] tables"),
         ({"source": ["endo"]}, "source #1: expected a table"),

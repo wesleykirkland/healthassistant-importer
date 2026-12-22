@@ -7,6 +7,8 @@ environment instead, so the image needs no file for a first run.
     ha_url = "https://health.example.org"
     timezone = "America/New_York"
 
+    loinc_table = "~/Downloads/Loinc_2.81.zip"   # optional: ha_importer.loinc
+
     [[source]]
     id = "endo"          # never change it: every record id is derived from it
     name = "Example Endocrinology"
@@ -56,6 +58,8 @@ class Settings:
     # elsewhere must not reach a signed-in session through a name it controls).
     allowed_hosts: tuple[str, ...] = ("127.0.0.1", "localhost")
     max_upload_mb: int = 50
+    # LOINC's Loinc.csv, or the zip it is downloaded as (ha_importer.loinc). Optional.
+    loinc_table: str = ""
 
     @property
     def zone(self) -> ZoneInfo:
@@ -128,6 +132,7 @@ def parse(data: dict[str, Any], env: dict[str, str] | None = None) -> Settings:
         "source",
         "allowed_hosts",
         "max_upload_mb",
+        "loinc_table",
     }
     extra = sorted(set(data) - known)
     if extra:
@@ -142,6 +147,10 @@ def parse(data: dict[str, Any], env: dict[str, str] | None = None) -> Settings:
         problems.append("max_upload_mb: expected a whole number of megabytes, at least 1")
         max_mb = Settings.max_upload_mb
     sources = _sources(data.get("source"), problems)
+    loinc_table = e.get("HA_IMPORTER_LOINC") or data.get("loinc_table") or ""
+    if not isinstance(loinc_table, str):
+        problems.append("loinc_table: expected the path of LOINC's Loinc.csv or its zip")
+        loinc_table = ""
     if problems:
         raise ConfigError(problems)
     return Settings(
@@ -151,6 +160,7 @@ def parse(data: dict[str, Any], env: dict[str, str] | None = None) -> Settings:
         sources=sources,
         allowed_hosts=hosts,
         max_upload_mb=max_mb,
+        loinc_table=loinc_table.strip(),
     )
 
 

@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from ha_importer import codes, fhir, ids
+from ha_importer import codes, fhir, ids, ucum
 from ha_importer.config import Source
 from ha_importer.model import Issue, Item
 
@@ -140,8 +140,52 @@ def test_find_test() -> None:
     assert codes.find_test("Unobtainium") is None
 
 
+def test_find_test_new_names() -> None:
+    assert codes.find_test("LDL Cholesterol").key == "ldl"  # not HDL, a close spelling
+    assert codes.find_test("Neutrophils").key == "neutrophils"
+    assert codes.find_test("Neutrophils (Absolute)").key == "neutrophils-absolute"
+    assert codes.find_test("Microalb/Creat Ratio").key == "uacr"
+
+
 def test_find_unit() -> None:
     assert codes.find_unit("mg / dL") == (codes.UNITS["mg/dl"], True)
+    assert codes.find_unit("mcg/dL") == (codes.UNITS["ug/dl"], True)
+    # OCR's misreadings: the closest unit the test is reported in, before UCUM (which
+    # reads mo/dl as months per deciliter)
     assert codes.find_unit("mo/dl", ("mg/dl",)) == (codes.UNITS["mg/dl"], False)
+    assert codes.find_unit("mo/dl") == (codes.Unit("mo/dL", "mo/dL"), True)
+    # any other unit UCUM reads, as printed
+    assert codes.find_unit("nmol/min/mL") == (codes.Unit("nmol/min/mL", "nmol/min/mL"), True)
+    assert codes.find_unit("NMOL/MIN/ML", ("mg/dl",)) == (
+        codes.Unit("nmol/min/mL", "nmol/min/mL"),
+        True,
+    )
     assert codes.find_unit("ulU/ML") == (codes.UNITS["uiu/ml"], False)
     assert codes.find_unit("furlongs") == (None, False)
+
+
+def test_reports_in() -> None:
+    glucose = codes.find_test("glucose")
+    assert glucose.reports_in(codes.UNITS["mg/dl"])
+    assert glucose.reports_in(codes.Unit("mg/dL", "mg/dL"))  # any spelling of it
+    assert not glucose.reports_in(codes.UNITS["mmol/l"])
+    assert codes.find_test("inr").reports_in(codes.UNITS["%"])  # no units: anything
+
+
+def test_the_tables_hold_together() -> None:
+    names: dict[str, str] = {}
+    for test in codes.TESTS:
+        for name in (test.key, test.display, *test.aliases):
+            # every name is the one test's: no alias is another test's
+            assert names.setdefault(codes.norm_name(name), test.key) == test.key, name
+            assert codes.find_test(name) is test
+        assert set(test.units) <= set(codes.UNITS), test.key
+        assert isinstance(test.aliases, tuple), test.key
+        low, high = test.plausible
+        assert low < high, test.key
+    assert len({t.key for t in codes.TESTS}) == len(codes.TESTS)
+    loincs = [t.loinc for t in codes.TESTS if t.loinc]
+    assert len(loincs) == len(set(loincs))
+    for key, unit in codes.UNITS.items():
+        assert key == codes.norm_unit(key)
+        assert ucum.parse(unit.ucum) == unit.ucum, key  # every code is valid UCUM

@@ -2,7 +2,7 @@
 
 ha-importer serve [--host 127.0.0.1] [--port 8765]   the web app
 ha-importer read FILE... [--source ID] [--json]      what would be imported (sends nothing)
-ha-importer check                                    config and tools; exit 2 when unusable
+ha-importer check                                    config, tools, LOINC; exit 2 when unusable
 ha-importer --version
 """
 
@@ -14,7 +14,7 @@ import sys
 from dataclasses import asdict
 from pathlib import Path
 
-from ha_importer import __version__, preview, readers
+from ha_importer import __version__, loinc, preview, readers
 from ha_importer.config import ConfigError, Settings, config_path, load
 from ha_importer.document import Document, ReadError, missing_tools
 from ha_importer.model import Extraction
@@ -23,6 +23,18 @@ from ha_importer.preview import DocumentPlan
 
 def _settings(args: argparse.Namespace) -> Settings:
     return load(args.config)
+
+
+def _check_loinc(path: str) -> list[str]:
+    """LOINC's table, read, and the codes of ours it does not have or has retired."""
+    try:
+        table = loinc.load(path)
+    except loinc.LoincError as exc:
+        return [f"loinc_table: {exc}"]
+    print(f"loinc: {path} ({len(table)} codes)")
+    for p in loinc.problems(table):
+        print(f"warning: loinc: {p}")
+    return []
 
 
 def cmd_check(args: argparse.Namespace) -> int:
@@ -36,6 +48,8 @@ def cmd_check(args: argparse.Namespace) -> int:
         problems.append("ha_url is not set (config file or HA_URL)")
     problems.extend(f"missing tool {t}" for t in missing_tools())
     print(f"config: {config_path(args.config)}")
+    if settings is not None and settings.loinc_table:
+        problems.extend(_check_loinc(settings.loinc_table))
     for p in problems:
         print(f"problem: {p}")
     if not problems:

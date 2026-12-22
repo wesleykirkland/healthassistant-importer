@@ -28,7 +28,13 @@ name = "Example Imaging"
 
 @pytest.fixture(autouse=True)
 def clean_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    for name in ("HA_URL", "HA_HOST", "HA_IMPORTER_TIMEZONE", "HA_IMPORTER_ALLOWED_HOSTS"):
+    for name in (
+        "HA_URL",
+        "HA_HOST",
+        "HA_IMPORTER_TIMEZONE",
+        "HA_IMPORTER_ALLOWED_HOSTS",
+        "HA_IMPORTER_LOINC",
+    ):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("HA_IMPORTER_CONFIG", str(tmp_path / "absent.toml"))
 
@@ -59,6 +65,26 @@ def test_check(config: str, capsys: pytest.CaptureFixture[str]) -> None:
     assert cli.main(["--config", config, "check"]) == 0
     out = capsys.readouterr().out
     assert out.splitlines() == [f"config: {config}", "ok"]
+
+
+def test_check_with_loinc(
+    config: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+) -> None:
+    table = tmp_path / "Loinc.csv"
+    table.write_text(
+        "LOINC_NUM,LONG_COMMON_NAME,STATUS\n"
+        "2951-2,Sodium [Moles/volume] in Serum or Plasma,DEPRECATED\n"
+    )
+    monkeypatch.setenv("HA_IMPORTER_LOINC", str(table))
+    assert cli.main(["--config", config, "check"]) == 0  # its warnings leave it usable
+    out = capsys.readouterr().out.splitlines()
+    assert out[:2] == [f"config: {config}", f"loinc: {table} (1 codes)"]
+    assert "warning: loinc: 2951-2 (Sodium) is deprecated in LOINC: Sodium" in out[2]
+    assert "warning: loinc: 2823-3 (Potassium) is not in LOINC's table" in out
+    assert out[-1] == "ok"
+    monkeypatch.setenv("HA_IMPORTER_LOINC", str(tmp_path / "absent.zip"))
+    assert cli.main(["--config", config, "check"]) == 2
+    assert "problem: loinc_table: " in capsys.readouterr().out
 
 
 def test_check_problems(
