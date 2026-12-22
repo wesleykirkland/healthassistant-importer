@@ -33,7 +33,7 @@ from phr_sync.transform import IMPORTABLE_TYPES, stable_id, to_ha_entries
 from pydantic import ValidationError
 
 from ha_importer import telemetry
-from ha_importer.existing import Existing
+from ha_importer.existing import Existing, Prepare
 from ha_importer.model import Extraction, Item
 
 _PLACES = {
@@ -88,6 +88,9 @@ class Row:
     # The biomarker's Health Assistant id, for a link to its page ("" when it would
     # be new: it has no page until the import creates it).
     biomarker_id: str = ""
+    # What the importer does to the catalog first, so the reading links to a proper
+    # biomarker (ha_importer.existing.Prepare); None when nothing.
+    prepare: Prepare | None = None
 
 
 @dataclass
@@ -292,6 +295,7 @@ def _mark_biomarkers(rows: list[Row], existing: Existing) -> None:
             continue
         row.biomarker = found.text
         row.biomarker_id = found.id
+        row.prepare = found.prepare
         row.unlinked = bool(found.problem)
         if row.unlinked and row.reason == LEFT_OUT:
             row.reason = LEFT_OUT_UNLINKED

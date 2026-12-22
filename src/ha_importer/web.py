@@ -28,7 +28,17 @@ from phr_sync.clients import HealthAssistant, SyncError
 from starlette.datastructures import FormData
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from ha_importer import __version__, health, importer, labs, logs, preview, readers, telemetry
+from ha_importer import (
+    __version__,
+    health,
+    importer,
+    labs,
+    logs,
+    loinc,
+    preview,
+    readers,
+    telemetry,
+)
 from ha_importer.config import Settings, Source
 from ha_importer.document import Document, ReadError
 from ha_importer.existing import Existing
@@ -97,6 +107,7 @@ class Shared:
 
     settings: Settings
     transport: httpx.BaseTransport | None
+    table: loinc.Table
     sessions: dict[str, Session] = field(default_factory=dict)
 
 
@@ -104,7 +115,9 @@ router = APIRouter()
 
 
 def create_app(settings: Settings, transport: httpx.BaseTransport | None = None) -> FastAPI:
-    """The app. ``transport``: how to reach Health Assistant (tests pass a fake)."""
+    """The app. ``transport``: how to reach Health Assistant (tests pass a fake).
+    Raises loinc.LoincError when LOINC's table is not there to read."""
+    table = loinc.require(settings.loinc_table)
     app = FastAPI(
         title="healthassistant-importer",
         version=__version__,
@@ -114,7 +127,7 @@ def create_app(settings: Settings, transport: httpx.BaseTransport | None = None)
     )
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(settings.allowed_hosts))
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
-    app.state.shared = Shared(settings, transport)
+    app.state.shared = Shared(settings, transport, table)
     app.include_router(router)
     app.add_exception_handler(Exception, unhandled)
     # A server span per request, named by its route template (never the path).
@@ -258,7 +271,9 @@ async def read(
         # Read once per batch. A possible duplicate, or a reading Health Assistant would
         # link to no biomarker, starts unticked; from here on the
         # person's ticks decide (take_choices).
-        batch.existing = Existing.load(session.ha, chart.id, settings.zone)
+        batch.existing = Existing.load(
+            session.ha, chart.id, settings.zone, shared_of(request).table
+        )
         for upload, plan in zip(uploads, batch.plans(), strict=True):
             if plan is not None:
                 upload.excluded = set(plan.left_out_at_first)
@@ -343,7 +358,9 @@ def take_choices(upload: Upload, i: int, form: FormData, checked: set[str]) -> N
 
 
 def import_upload(session: Session, batch: Batch, upload: Upload, zone: ZoneInfo) -> None:
-    plan = upload.plan(batch.chart)
+    # With what Health Assistant had: it says which new biomarkers to prepare (it
+    # changes no tick: those are the person's, kept in upload.excluded).
+    plan = upload.plan(batch.chart, batch.existing)
     if plan is None:
         return
     for row in plan.rows:
@@ -358,4 +375,5 @@ def import_upload(session: Session, batch: Batch, upload: Upload, zone: ZoneInfo
         patient_id=batch.chart.id,
         read_documents=upload.read_documents and upload.extraction.file_only,
         zone=zone,
+        prepare=[row.prepare for row in plan.to_import if row.prepare is not None],
     )

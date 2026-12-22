@@ -24,6 +24,11 @@ Each reading is also looked up in Health Assistant's biomarker catalog the way i
 import links one (:func:`biomarker_for`): a reading shows in Health Assistant only
 through its biomarker, so the screen says which one it goes to, that Health Assistant
 will add a new one, or that it would keep the reading with none (shown nowhere).
+Where Health Assistant would add one named as the lab printed the test and in no
+category, and LOINC's table knows the reading's code, the importer prepares the
+catalog first (:class:`Prepare`, run by ha_importer.importer): it creates the
+biomarker with a proper name and category, or adds the printed name to a household
+biomarker of the same test, so the reading links there.
 
 Health Assistant is read once per batch of uploads (:meth:`Existing.load`). A list that
 cannot be read is a warning, never a failure: its records are then shown with no note
@@ -46,7 +51,8 @@ from phr_sync import documents, extras, visits
 from phr_sync.clients import HealthAssistant, SyncError
 from phr_sync.transform import IMPORTABLE_TYPES, stable_id, to_ha_entries
 
-from ha_importer import fhir, telemetry
+from ha_importer import biomarkers as rules
+from ha_importer import fhir, ranges, telemetry
 from ha_importer.codes import LOINC, RXNORM
 
 PAGE = 200
@@ -169,6 +175,8 @@ class Existing:
     documents: set[str] = field(default_factory=set)
     # The biomarker catalog the account sees (system and its tenant's own).
     biomarkers: list[dict[str, Any]] = field(default_factory=list)
+    # LOINC's table (ha_importer.loinc.Table), to prepare a reading's new biomarker.
+    table: Any = None
     # The lists that could not be read: what they decide is unknown.
     unknown: set[str] = field(default_factory=set)
     warnings: list[str] = field(default_factory=list)
@@ -178,9 +186,15 @@ class Existing:
     _seen: dict[str, set[str]] = field(default_factory=dict, init=False, repr=False)
 
     @classmethod
-    def load(cls, ha: HealthAssistant, patient_id: str, zone: ZoneInfo | None = None) -> Existing:
+    def load(
+        cls,
+        ha: HealthAssistant,
+        patient_id: str,
+        zone: ZoneInfo | None = None,
+        table: Any = None,
+    ) -> Existing:
         """Everything on the chart; a list that fails is a warning and stays unknown."""
-        found = cls(zone=zone or ZoneInfo("UTC"))
+        found = cls(zone=zone or ZoneInfo("UTC"), table=table)
         readers: dict[str, Callable[[], Any]] = {
             "observations": lambda: _observations(ha, patient_id),
             "medications": lambda: ha.medications(patient_id),
@@ -220,7 +234,7 @@ class Existing:
         catalog could not be read."""
         if "biomarkers" in self.unknown:
             return None
-        return biomarker_for(r, self.biomarkers)
+        return biomarker_for(r, self.biomarkers, self.table)
 
     def matches(self, resources: list[dict[str, Any]], source_key: str) -> dict[str, Match]:
         """``Type/id`` -> what Health Assistant already has for each of ``resources``
@@ -767,6 +781,24 @@ def _same_vaccination(r: dict[str, Any], vaccinations: list[dict[str, Any]]) -> 
 
 
 @dataclass(frozen=True)
+class Prepare:
+    """What the importer does to Health Assistant's catalog before an import, so a
+    reading links to a proper biomarker instead of one Health Assistant would name
+    after the printed test, in no category: create it (``name``, ``category``), or
+    add the reading's name to a household biomarker of the same test (``alias_for``,
+    its id: Health Assistant links a reading by an alias)."""
+
+    code: str  # the reading's LOINC code
+    text: str  # the reading's name (code.text), an alias of the biomarker
+    name: str = ""
+    category: str = ""  # a category slug (ha_importer.biomarkers.CATEGORIES)
+    telemetry: bool = False  # as Health Assistant would make it (wearable vitals)
+    alias_for: str = ""
+    # The reading's printed range, made the new biomarker's own (ha_importer.ranges).
+    range: ranges.Printed | None = None
+
+
+@dataclass(frozen=True)
 class Biomarker:
     """Which biomarker a reading would be linked to, or why none."""
 
@@ -775,12 +807,22 @@ class Biomarker:
     new: bool = False  # Health Assistant would create it on import
     problem: str = ""  # why the reading would be stored with no biomarker
     id: str = ""  # its catalog id, for a link to its page; "" until it exists
+    prepare: Prepare | None = None  # what the importer does first (see Prepare)
 
     @property
     def text(self) -> str:
         if self.problem:
             return f"no biomarker in Health Assistant: {self.problem}"
         where = f"in {self.category}" if self.category else "with no category"
+        if self.prepare is not None and self.prepare.alias_for:
+            return (
+                f"biomarker \u201c{self.name}\u201d ({where}); the importer adds "
+                f"\u201c{self.prepare.text}\u201d to its names"
+            )
+        if self.prepare is not None:
+            made = f"new biomarker \u201c{self.name}\u201d ({where}), created by the importer"
+            printed = self.prepare.range
+            return made + (f", range {printed.shown()} from this report" if printed else "")
         if self.new:
             return f"new biomarker \u201c{self.name}\u201d (Health Assistant adds it, {where})"
         return f"biomarker \u201c{self.name}\u201d ({where})"
@@ -839,8 +881,9 @@ def _linked(found: dict[str, Any], r: dict[str, Any]) -> Biomarker:
     return Biomarker(name, str(category), id=ident)
 
 
-def biomarker_for(r: dict[str, Any], catalog: list[dict[str, Any]]) -> Biomarker:
-    """What Health Assistant would link Observation ``r`` to (see above)."""
+def biomarker_for(r: dict[str, Any], catalog: list[dict[str, Any]], table: Any = None) -> Biomarker:
+    """What Health Assistant would link Observation ``r`` to (see above), and what the
+    importer prepares first when ``table`` (LOINC's) knows its code."""
     loinc = _loinc(r)
     text = (r.get("code") or {}).get("text") or ""
     found = _in_catalog(loinc, text, catalog)
@@ -854,5 +897,45 @@ def biomarker_for(r: dict[str, Any], catalog: list[dict[str, Any]]) -> Biomarker
         return Biomarker(
             text, problem=f"a new one would hold numbers, and this reading is {misfit}"
         )
+    term = table.get(loinc) if table is not None and loinc else None
+    if term is not None:
+        return _prepared(term, r, catalog, table)
     vital = "rate" in text.lower() or "pressure" in text.lower()
     return Biomarker(text, "Vital Signs" if vital else "", new=True)
+
+
+# Codes Health Assistant creates as telemetry biomarkers (fhir_service, 0.17.1).
+TELEMETRY_CODES = frozenset({"8867-4", "55423-8", "59408-5"})
+
+
+def _prepared(term: Any, r: dict[str, Any], catalog: list[dict[str, Any]], table: Any) -> Biomarker:
+    """The biomarker the importer readies for a reading Health Assistant has none
+    for: a household one of the same test gets the reading's name as an alias, else
+    a new one is created, named and filed by LOINC's table."""
+    text = str(r["code"]["text"])
+    key = rules.same_test_key(term, "quantity")
+    for b in sorted(catalog, key=_catalog_order):
+        code = str(b.get("code") or "")
+        theirs = table.get(code) if b.get("tenant_id") is not None and code else None
+        value_type = str(b.get("value_type") or "quantity")
+        if theirs is not None and rules.same_test_key(theirs, value_type) == key:
+            linked = _linked(b, {})
+            prepare = Prepare(term.code, text, alias_for=str(b.get("id") or ""))
+            return Biomarker(linked.name, linked.category, id=linked.id, prepare=prepare)
+    found = rules.category(term)
+    slug = found[0] if found else ""
+    name = _distinct_name(term, catalog)
+    printed = ranges.of_resource(r)
+    prepare = Prepare(term.code, text, name, slug, term.code in TELEMETRY_CODES, range=printed)
+    return Biomarker(name, rules.CATEGORIES.get(slug, ""), new=True, prepare=prepare)
+
+
+def _distinct_name(term: Any, catalog: list[dict[str, Any]]) -> str:
+    """The test's proper name, qualified when the catalog has a biomarker of that name
+    (a system one for the same test by another code, say)."""
+    taken = {rules.fold(b.get("name") or "") for b in catalog}
+    name = rules.good_name(term)
+    if rules.fold(name) not in taken:
+        return name
+    qualified = f"{name} ({rules.qualifier(term) or f'LOINC {term.code}'})"
+    return qualified if rules.fold(qualified) not in taken else f"{name} (LOINC {term.code})"

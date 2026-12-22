@@ -754,3 +754,29 @@ def test_a_bare_date_is_the_day_where_the_documents_are() -> None:
     assert _one(Existing(observations=[stored]), _obs()) is None
     sydney = Existing(observations=[stored], zone=ZoneInfo("Australia/Sydney"))
     assert _dup(sydney, _obs())
+
+
+def test_a_new_biomarker_is_prepared_with_a_distinct_name() -> None:
+    from ha_importer import loinc
+    from ha_importer.existing import biomarker_for
+
+    table = loinc.require("")
+    coding = [{"system": "http://loinc.org", "code": "2947-0"}]
+    blood = {"code": {"text": "Na whole blood", "coding": coding}}
+
+    def named(*names: str) -> str:
+        catalog = [{"id": n, "name": n, "code": "x", "tenant_id": "t"} for n in names]
+        found = biomarker_for(blood, catalog, table)
+        assert found.prepare is not None
+        return found.prepare.name
+
+    assert named() == "Sodium"
+    assert named("SODIUM") == "Sodium (blood)"
+    assert named("Sodium", "Sodium (blood)") == "Sodium (LOINC 2947-0)"
+    # another test, a code LOINC's table lacks, a system one: none to add its name to
+    catalog = [
+        {"id": "a", "name": "A", "code": "2951-2", "tenant_id": "t"},
+        {"id": "b", "name": "B", "code": "90000-9", "tenant_id": "t"},
+        {"id": "c", "name": "C", "code": "2951-2", "tenant_id": None},
+    ]
+    assert biomarker_for(blood, catalog, table).prepare.alias_for == ""

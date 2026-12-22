@@ -40,6 +40,12 @@ HA_SETUP_TOKEN=$(rand)
 ${keys}
 ENV
 
+# LOINC's table, made up (tests/loincdata.py), built by the importer's own command and
+# mounted into its container: serve does not start without one.
+uv run --frozen python tests/loincdata.py "$e2e/loinc.csv" >/dev/null
+uv run --frozen ha-importer loinc build "$e2e/loinc.csv" -o "$e2e/loinc.sqlite"
+rm -f "$e2e/loinc.csv"
+
 if [[ -z "${HA_IMPORTER_IMAGE:-}" ]]; then
   bash scripts/build-image.sh --load -t ha-importer:e2e
 fi
@@ -53,7 +59,7 @@ down() {
     echo "E2E_KEEP: stack left up; stop it with: ${compose[*]} down -v" >&2
   else
     "${compose[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
-    rm -f "$e2e/.env"
+    rm -f "$e2e/.env" "$e2e/loinc.sqlite"
   fi
   exit "$status"
 }
@@ -61,4 +67,4 @@ trap down EXIT
 
 "${compose[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
 "${compose[@]}" up -d --wait --wait-timeout 300
-E2E_ENV_FILE="$e2e/.env" uv run --frozen pytest -p no:cacheprovider -o addopts= --no-cov "$e2e" -v "$@"
+E2E_ENV_FILE="$e2e/.env" HA_IMPORTER_LOINC="$e2e/loinc.sqlite" uv run --frozen pytest -p no:cacheprovider -o addopts= --no-cov "$e2e" -v "$@"

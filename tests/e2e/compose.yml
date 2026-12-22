@@ -111,8 +111,11 @@ services:
       HA_URL: http://backend:8000
       HA_HOST: health.e2e.test
       HA_IMPORTER_CONFIG: /config/config.toml
+      # Built by scripts/e2e.sh from made-up rows (tests/loincdata.py): serve needs it.
+      HA_IMPORTER_LOINC: /config/loinc.sqlite
     volumes:
       - ./data/config.toml:/config/config.toml:ro
+      - ./loinc.sqlite:/config/loinc.sqlite:ro
     depends_on:
       backend:
         condition: service_healthy

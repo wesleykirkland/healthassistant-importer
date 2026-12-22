@@ -233,3 +233,5 @@ config.toml
 coverage.xml
 release-notes.md
 tests/e2e/.env
+tests/e2e/loinc.sqlite
+tests/e2e/loinc.csv

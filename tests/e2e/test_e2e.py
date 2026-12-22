@@ -107,10 +107,11 @@ def test_the_review_page_says_what_goes_where(stack: Stack, browser: httpx.Clien
     assert "no known allergies" not in page or "not imported" in page
     assert "kept in the full text of the note" in page
     # Which biomarker each reading goes to, from Health Assistant's own catalog: the
-    # default catalog has glucose (by LOINC), not sodium (it adds it on import), and a
-    # coded smoking status fits no biomarker it has or would make: it starts unticked.
+    # default catalog has glucose (by LOINC), not sodium (the importer creates it, by
+    # LOINC's table, before the import), and a coded smoking status fits no biomarker
+    # it has or would make: it starts unticked.
     assert "biomarker \u201cFasting Glucose\u201d (in Blood Laboratory)" in page
-    assert "new biomarker \u201cSodium\u201d (Health Assistant adds it, with no category)" in page
+    assert "new biomarker \u201cSodium\u201d (in Blood Laboratory), created by the importer" in page
     assert "no biomarker in Health Assistant: a new one would hold numbers" in page
     assert "would keep with no biomarker" in page
     # Nothing is on the chart yet.
@@ -139,6 +140,52 @@ def test_results_and_vitals(imported: str, ha: HealthAssistant, stack: Stack) ->
     assert readings["2823-3"] == pytest.approx(3.3)  # potassium
     assert readings["2731-8"] == 45  # PTH
     assert readings["8302-2"] == 64  # height, from the visit note
+
+
+def test_new_biomarkers_under_health_assistant_0_17_1(
+    imported: str, ha: HealthAssistant, stack: Stack
+) -> None:
+    """Health Assistant 0.17.1 fails a Manager's POST /biomarkers/ with a 500 (its
+    catalog-write hook adds a seed-provenance row with no seed version, which its own
+    row-level security refuses). The importer says so once and imports all the same;
+    Health Assistant links the reading to one it makes itself, named as printed."""
+    assert (
+        "Health Assistant failed to make or name biomarkers (Health Assistant biomarker "
+        "create: HTTP 500)" in imported
+    )
+    r = ha.http.get("/api/v1/biomarkers/")
+    assert r.status_code == 200
+    (sodium,) = [b for b in r.json() if b["code"] == "2951-2"]
+    assert (sodium["name"], sodium["scope"]) == ("Sodium", "tenant")
+    assert sodium["class_concept_id"] is None
+    observations = _get(ha, "/observations", patient_id=stack.patient_id, limit=500)
+    linked = {
+        o["biomarker_id"]
+        for o in observations
+        if (o["code"].get("coding") or [{}])[0].get("code") == "2951-2"
+    }
+    assert linked == {sodium["id"]}
+
+
+def test_a_new_biomarker_has_the_printed_range(
+    imported: str, ha: HealthAssistant, stack: Stack
+) -> None:
+    """POST /biomarkers/{id}/reference-ranges, which 0.17.1 does take from a Manager:
+    the biomarker Health Assistant made gets the range the lab printed, in the
+    reading's unit (by Health Assistant's unit id); a unit its table lacks (mEq/L in
+    0.17.1's) gets no row, and the result page says so."""
+    units = {u["symbol"]: u["id"] for u in ha.http.get("/api/v1/biomarkers/units").json()}
+    biomarkers = ha.http.get("/api/v1/biomarkers/").json()
+    (calcium,) = [b for b in biomarkers if b["code"] == "17861-6"]
+    (row,) = calcium["reference_ranges"]
+    assert (row["low"], row["high"], row["unit_id"]) == (8.6, 10.3, units["mg/dL"])
+    assert (row["sex"], row["age_min"], row["age_max"]) == (None, None, None)
+    assert calcium["reference_range_min"] is None
+    assert "Biomarkers: range 8.6-10.3 mg/dL for \u201cCalcium\u201d, from this report" in imported
+    assert "mEq/L" not in units
+    (sodium,) = [b for b in biomarkers if b["code"] == "2951-2"]
+    assert sodium["reference_ranges"] == []
+    assert "Health Assistant has no unit \u201cmEq/L\u201d" in imported
 
 
 def test_medications_events_and_documents(imported: str, ha: HealthAssistant, stack: Stack) -> None:

@@ -11,7 +11,7 @@ import pdfgen
 import pytest
 import samples
 
-from ha_importer import readers
+from ha_importer import loinc, readers
 from ha_importer.codes import LOINC
 from ha_importer.config import Settings, Source
 from ha_importer.document import Document, ReadError
@@ -163,7 +163,8 @@ def test_loinc_codes_are_checked(
         return {"resourceType": "Observation", "id": code, "code": concept}
 
     bundle = [obs("2951-2"), obs("2951-3"), obs("1-8", "Old test"), obs("9-1"), OBSERVATION]
-    # Without LOINC's table: only the check digit
+    # Without LOINC's table (a dry run works without it): only the check digit
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "none"))
     items = FhirJson().read(_json(bundle), source, settings).items
     assert [i.label for i in items] == ["Observation"] * 2 + [
         "Old test",
@@ -178,12 +179,14 @@ def test_loinc_codes_are_checked(
         [],
     ]
     # With it: LOINC's name for a resource with none, and codes it lacks or retired
-    table = tmp_path / "Loinc.csv"
-    table.write_text(
+    csv = tmp_path / "Loinc.csv"
+    csv.write_text(
         "LOINC_NUM,LONG_COMMON_NAME,STATUS\n"
         "2951-2,Sodium [Moles/volume] in Serum or Plasma,ACTIVE\n"
         "1-8,Old test,DEPRECATED\n"
     )
+    table = tmp_path / "loinc.sqlite"
+    loinc.build(csv, table)
     with_loinc = replace(settings, loinc_table=str(table))
     items = FhirJson().read(_json(bundle), source, with_loinc).items
     assert [i.label for i in items] == [
@@ -201,7 +204,7 @@ def test_loinc_codes_are_checked(
         [],
     ]
     # A table that cannot be read is as none (ha-importer check says why)
-    broken = replace(settings, loinc_table=str(tmp_path / "absent.csv"))
+    broken = replace(settings, loinc_table=str(tmp_path / "absent.sqlite"))
     assert FhirJson().read(_json(bundle), source, broken).items[0].label == "Observation"
 
 

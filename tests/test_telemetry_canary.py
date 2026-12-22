@@ -278,6 +278,12 @@ def _assert_every_stage(spans: Any) -> None:
 
     imports = _by_name(spans, "import document")
     assert len(imports) == 2
+    # The lab's readings get proper biomarkers first: counts only
+    prepared = _by_name(spans, "prepare biomarkers")
+    assert all(_ancestors(s, spans)[0] == "import document" for s in prepared)
+    assert sum(s.attributes["ha_importer.biomarkers.created"] for s in prepared) >= 1
+    # ... and the printed range as their own (its values are PHI_NUMBERS: not sent)
+    assert sum(s.attributes["ha_importer.biomarkers.ranged"] for s in prepared) >= 1
     assert all(_ancestors(s, spans)[-1] == "POST /review/{batch_id}" for s in imports)
     assert all(s.attributes["ha_importer.ok"] for s in imports)
     assert _by_name(spans, "import bundle")
@@ -330,3 +336,110 @@ def test_the_canary_has_teeth(
     assert any(PATIENT_ID in leak for leak in leaks)  # the existing-records queries
     assert any(VISIT_FILE in leak for leak in leaks)  # the request's query string
     assert _leaks(iter([("log", out.getvalue())]))  # httpx's request lines
+
+
+def test_the_catalog_commands_send_nothing_of_the_catalog(
+    settings: Settings,
+    captured: io.StringIO,
+    tmp_path: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """``catalog plan`` / ``apply``: the biomarkers' names, codes and the readings'
+    names stay on the terminal and in the plan file; telemetry gets counts and
+    outcomes."""
+    from ha_importer import __main__ as cli
+    from ha_importer import telemetry
+
+    otel = otel_support.installed()
+    otel.clear()
+    monkeypatch.setattr(telemetry, "setup", lambda: None)
+    monkeypatch.setattr(telemetry, "shutdown", lambda: None)
+    fake = FakeHA()
+    fake.biomarkers = [
+        {
+            "id": "potassium-1",
+            "name": "Potassium",
+            "code": "2823-3",
+            "coding_system": "loinc",
+            "tenant_id": "t",
+            "aliases": ["K"],
+        },
+        {
+            "id": "sodium-1",
+            "name": "Sodium x",
+            "code": "2951-2",
+            "coding_system": "loinc",
+            "tenant_id": "t",
+            "aliases": [],
+        },
+        {
+            "id": "sodium-2",
+            "name": "Sodium (Main Office)",
+            "code": "2951-2",
+            "coding_system": "loinc",
+            "tenant_id": "t",
+            "aliases": [],
+        },
+        {
+            "id": "calcium-1",
+            "name": "Calcium, corrected for albumin",
+            "code": None,
+            "coding_system": "custom",
+            "tenant_id": "t",
+            "aliases": [],
+        },
+    ]
+    fake.observations = [
+        {
+            "biomarker_id": "sodium-1",
+            "code": {"text": "Sodium 138"},
+            "value_quantity": {"value": 138, "unit": "mEq/L"},
+        },
+        {
+            "biomarker_id": "calcium-1",
+            "code": {"text": "Corrected Ca"},
+            "effective_datetime": "2025-01-14T08:00:00",
+            "value_quantity": {"value": 8.3, "unit": "mg/dL"},
+            "reference_range": [{"low": {"value": 8.4}, "high": {"value": 10.2}}],
+        },
+        {
+            "biomarker_id": None,
+            "code": {
+                "text": "Potassium 3.3",
+                "coding": [{"system": "http://loinc.org", "code": "2823-3"}],
+            },
+            "value_quantity": {"value": 3.3, "unit": "mEq/L"},
+        },
+    ]
+    monkeypatch.setattr(cli, "TRANSPORT", fake.transport())
+    monkeypatch.setenv("HA_PASSWORD", PASSWORD)
+    monkeypatch.setenv("HA_URL", settings.ha_url)
+    monkeypatch.setenv("HA_IMPORTER_CONFIG", str(tmp_path / "none.toml"))
+    plan = str(tmp_path / "plan.toml")
+    assert cli.main(["catalog", "plan", "--email", EMAIL, "-o", plan]) == 0
+    assert cli.main(["catalog", "apply", plan, "--yes", "--email", EMAIL]) == 0
+    spans = otel.finished()
+    lines = [re.sub(r"^\S+ \S+ ", "", line) for line in captured.getvalue().splitlines()]
+    texts = [t for s in spans for t in _span_texts(s)]
+    texts.extend(("log", line) for line in lines)
+    codes = ["2823-3", "2951-2", "46099-8", "potassium-1", "sodium-1", "calcium-1", "Main Office"]
+    codes += ["8.4", "10.2", "2025-01-14", "Corrected Ca"]
+    assert _leaks(iter(texts)) == []
+    assert [t for t in texts if any(c in t[1] for c in codes)] == []
+
+    (planned,) = _by_name(spans, "catalog plan")
+    assert planned.attributes["ha_importer.biomarkers"] == 4
+    assert planned.attributes["ha_importer.change.merge"] == 1
+    (applied,) = _by_name(spans, "catalog apply")
+    assert applied.attributes["ha_importer.outcome.done"] >= 4
+    changes = _by_name(spans, "catalog change")
+    assert {s.attributes["ha_importer.change_kind"] for s in changes} >= {
+        "code",
+        "merge",
+        "relink",
+        "rename",
+        "categorize",
+        "range",
+    }
+    assert {s.attributes["ha_importer.change_outcome"] for s in changes} == {"done"}
+    assert all(_ancestors(s, spans)[0] == "catalog apply" for s in changes)

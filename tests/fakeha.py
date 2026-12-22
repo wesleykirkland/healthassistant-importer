@@ -10,9 +10,26 @@ from __future__ import annotations
 
 import json
 import re
+import uuid
 from typing import Any
 
 import httpx
+
+# Health Assistant's examination categories (concepts); only the first two are also
+# biomarker classes, the only ones a biomarker's ``class_concept_slug`` resolves to.
+CONCEPTS = {
+    "blood-laboratory": "Blood Laboratory",
+    "vital-signs": "Vital Signs",
+    "urine-laboratory": "Urine Laboratory",
+    "laboratory-tests": "Laboratory Tests",
+    "pathology": "Pathology",
+}
+BIOMARKER_CLASSES = ("blood-laboratory", "vital-signs")
+# Health Assistant's unit table (a few), as GET /biomarkers/units lists it.
+UNITS = [
+    {"id": f"unit-{n}", "symbol": symbol, "name": symbol, "quantity_type": "x"}
+    for n, symbol in enumerate(["mg/dL", "g/dL", "mmol/L", "mEq/L", "U/L", "pg/mL", "%"])
+]
 
 PATIENT_ID = "6f1c2a4e-8b3d-4c5e-9f7a-1b2c3d4e5f60"
 EMAIL = "manager@example.test"
@@ -63,6 +80,11 @@ class FakeHA:
         ]
         # A list endpoint -> the HTTP status it fails with ("observations", "allergies", ...).
         self.fail_lists: dict[str, int] = {}
+        # A catalog write -> the HTTP status it fails with: "create", "patch", "delete",
+        # "remap" (each, or "<write>:<biomarker id>" for one biomarker only).
+        self.fail_writes: dict[str, int] = {}
+        self.units: list[dict] = list(UNITS)
+        self.role = "MANAGER"  # SYSTEM_ADMIN may write system biomarkers
         self.requests: list[httpx.Request] = []
         self.unreachable = False
 
@@ -103,8 +125,16 @@ class FakeHA:
             limit = int(request.url.params["limit"])
             page = self.observations[offset : offset + limit]
             return httpx.Response(200, json={"items": page, "total": len(self.observations)})
-        if path == "/api/v1/biomarkers/":
-            return httpx.Response(200, json=self.biomarkers)
+        if path.startswith("/api/v1/biomarkers/"):
+            return self._catalog(request)
+        if path == "/api/v1/users/me":
+            return httpx.Response(200, json={"id": "u1", "role": self.role})
+        if path == "/api/v1/concepts":
+            rows = [
+                {"id": f"concept-{slug}", "slug": slug, "name": name}
+                for slug, name in CONCEPTS.items()
+            ]
+            return httpx.Response(200, json=rows)
         if path.startswith("/api/v1/allergies/patient/"):
             return httpx.Response(200, json=self.allergies)
         if path.startswith("/api/v1/vaccines/patient/"):
@@ -198,6 +228,7 @@ class FakeHA:
             quantity = r.get("valueQuantity")
             row = {
                 "id": rid,
+                "biomarker_id": self._biomarker(r),
                 "code": r.get("code"),
                 "effective_datetime": r.get("effectiveDateTime"),
                 "value_quantity": quantity,
@@ -208,7 +239,6 @@ class FakeHA:
                 "normalized_value": (quantity or {}).get("value"),
             }
             _put(self.observations, row)
-            self._biomarker(r)
         elif rtype in ("MedicationStatement", "MedicationRequest"):
             row = {
                 "id": rid,
@@ -261,19 +291,136 @@ class FakeHA:
         exam.update(json.loads(request.content))
         return httpx.Response(200, json=exam)
 
-    def _biomarker(self, r: dict[str, Any]) -> None:
-        """Health Assistant's import adds a biomarker for a test name it does not know."""
-        text = (r.get("code") or {}).get("text")
-        codes = {c.get("code") for c in (r.get("code") or {}).get("coding") or []}
-        known = any(
-            b["code"] in codes or b["name"].lower() == str(text).lower() for b in self.biomarkers
+    def _biomarker(self, r: dict[str, Any]) -> str | None:
+        """The biomarker Health Assistant's import links a reading to: by its first
+        LOINC code, else its name, else an alias (household rows first); else one it
+        adds, named after the reading."""
+        text = str((r.get("code") or {}).get("text") or "")
+        codings = (r.get("code") or {}).get("coding") or []
+        code = next((c.get("code") for c in codings if "loinc" in str(c.get("system"))), None)
+        ordered = sorted(self.biomarkers, key=lambda b: b.get("tenant_id") is None)
+        tiers = [
+            lambda b: bool(code) and b.get("code") == code,
+            lambda b: bool(text) and str(b.get("name")).lower() == text.lower(),
+            lambda b: bool(text) and text.lower() in {a.lower() for a in b.get("aliases") or []},
+        ]
+        found = next((b for tier in tiers for b in ordered if tier(b)), None)
+        if found is not None:
+            return found["id"]
+        if not text:
+            return None
+        slug = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+        made = str(uuid.uuid5(uuid.NAMESPACE_URL, f"auto/{slug}"))  # no name in a URL
+        row = {"id": made, "slug": slug, "code": code, "name": text}
+        system = "loinc" if code else "custom"
+        self.biomarkers.append(
+            row
+            | {
+                "coding_system": system,
+                "aliases": [],
+                "value_type": "quantity",
+                "tenant_id": "tenant-1",
+                "scope": "tenant",
+            }
         )
-        if text and not known:
-            slug = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
-            row = {"id": f"bio-{slug}", "slug": slug, "code": None, "name": text}
-            self.biomarkers.append(
-                row | {"aliases": [], "value_type": "quantity", "tenant_id": "tenant-1"}
-            )
+        return row["id"]
+
+    # ---- the catalog's writes ----------------------------------------------------
+
+    def _write_fails(self, what: str, bid: str = "") -> httpx.Response | None:
+        status = self.fail_writes.get(f"{what}:{bid}") or self.fail_writes.get(what)
+        return httpx.Response(status, json={"detail": "nope"}) if status else None
+
+    def _row(self, bid: str) -> dict | None:
+        return next((b for b in self.biomarkers if b["id"] == bid), None)
+
+    def _classify(self, row: dict, body: dict) -> httpx.Response | None:
+        """class_concept_id: any concept; a slug: only a biomarker class (as 0.17.1)."""
+        if body.get("class_concept_id"):
+            slug = str(body.pop("class_concept_id")).removeprefix("concept-")
+        elif body.get("class_concept_slug"):
+            slug = body.pop("class_concept_slug")
+            if slug not in BIOMARKER_CLASSES:
+                return httpx.Response(400, json={"detail": "class concept not found"})
+        else:
+            return None
+        row.update(
+            class_concept_id=f"concept-{slug}",
+            class_concept_slug=slug,
+            class_concept_name=CONCEPTS[slug],
+        )
+        return None
+
+    def _catalog(self, request: httpx.Request) -> httpx.Response:
+        rest = request.url.path.removeprefix("/api/v1/biomarkers/").strip("/")
+        if request.method == "GET":
+            return httpx.Response(200, json=self.units if rest == "units" else self.biomarkers)
+        body = json.loads(request.content) if request.content else {}
+        if not rest:
+            return self._create(body)
+        bid, _, action = rest.partition("/")
+        row = self._row(bid)
+        if row is None:
+            return httpx.Response(404, json={"detail": "Biomarker not found"})
+        what = action or request.method.lower()
+        failed = self._write_fails(what, bid)
+        if failed is not None:
+            return failed
+        if row.get("tenant_id") is None and self.role != "SYSTEM_ADMIN":
+            return httpx.Response(403, json={"detail": "only SYSTEM_ADMIN"})
+        if what == "remap":
+            return self._remap(bid, body["source_name"])
+        if what == "reference-ranges":
+            made = {"id": f"range-{bid}-{len(row.get('reference_ranges') or [])}", **body}
+            made = {k: made.get(k) for k in ("id", "low", "high", "text", "unit_id", "sex")}
+            row.setdefault("reference_ranges", []).append(made)
+            return httpx.Response(201, json=made | {"biomarker_id": bid})
+        if what == "delete":
+            self.biomarkers.remove(row)
+            for o in self.observations:
+                if o.get("biomarker_id") == bid:
+                    o["biomarker_id"] = None
+            return httpx.Response(200, json={"status": "success"})
+        refused = self._classify(row, body)
+        if refused is not None:
+            return refused
+        row.update(body)
+        return httpx.Response(200, json=row)
+
+    def _create(self, body: dict) -> httpx.Response:
+        failed = self._write_fails("create")
+        if failed is not None:
+            return failed
+        slug = re.sub(r"[^a-z0-9]+", "-", body["name"].lower()).strip("-")
+        row = {
+            # A UUID, as Health Assistant's: a name in an id would be in every URL.
+            "id": str(uuid.uuid5(uuid.NAMESPACE_URL, f"biomarker/{slug}")),
+            "slug": slug,
+            "tenant_id": "tenant-1",
+            "scope": "tenant",
+            "class_concept_id": None,
+        }
+        refused = self._classify(row, body)
+        if refused is not None:
+            return refused
+        row.update(body)
+        self.biomarkers.append(row)
+        return httpx.Response(201, json=row)
+
+    def _remap(self, bid: str, pattern: str) -> httpx.Response:
+        """Unlinked readings whose name matches ``pattern`` as SQL ILIKE does."""
+        parts = re.split(r"(\\.|%|_)", pattern)
+        regex = "".join(
+            ".*" if p == "%" else "." if p == "_" else re.escape(p[1:] if p[:1] == "\\" else p)
+            for p in parts
+        )
+        moved = 0
+        for o in self.observations:
+            text = str((o.get("code") or {}).get("text") or "")
+            if not o.get("biomarker_id") and re.fullmatch(regex, text, re.IGNORECASE | re.DOTALL):
+                o["biomarker_id"] = bid
+                moved += 1
+        return httpx.Response(200, json={"status": "success", "observations_remapped": moved})
 
 
 def _put(table: list[dict], row: dict) -> None:

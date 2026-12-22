@@ -46,13 +46,57 @@ Units are kept with their UCUM code. The usual lab spellings (`x10E3/uL`, `mcg/d
 `mIU/mL`) are in the table; any other unit is read by UCUM's grammar and its full
 table of units, which ships with the app.
 
-LOINC's own table is optional. Download it from
-[loinc.org](https://loinc.org/downloads/) (free, with an account) and set
-`loinc_table` to the zip or to its `LoincTable/Loinc.csv`. Then `ha-importer check`
-checks every code the app uses against it. A FHIR file's LOINC-coded record with no
-name of its own is shown by LOINC's name, and a code LOINC does not have, or has
-deprecated, is flagged. Without the table, a mistyped LOINC code is still caught by
-its check digit.
+### LOINC's table (required)
+
+The app reads LOINC's table, built once on your machine into a small SQLite file:
+
+1. Download `Loinc_<version>.zip` (the "LOINC Table File (CSV)") from
+   [loinc.org](https://loinc.org/downloads/); it is free, with an account, and only a
+   browser can fetch it.
+2. Build the table from it:
+
+   ```sh
+   uv run ha-importer loinc build ~/Downloads/Loinc_2.83.zip
+   ```
+
+   It reads only `LoincTable/Loinc.csv` from the zip (nothing is unpacked; the folder
+   the zip unpacks to, or `Loinc.csv` itself, work too) and writes
+   `~/.local/share/healthassistant-importer/loinc.sqlite` (`$XDG_DATA_HOME` if set;
+   `-o` for another path). LOINC 2.83 takes about a second and makes a 22 MB file.
+   Build it again when LOINC releases a new version; the zip can then go.
+
+`ha-importer serve` does not start without it: it says which path it looked at and
+how to build the file. `loinc_table` in the config (or `HA_IMPORTER_LOINC`) names
+another path. The app only reads the file; it never downloads or converts anything.
+
+With it:
+
+- a reading that Health Assistant would file under a new biomarker named as the lab
+  printed it, in no category ("Na", "alb", "Calcium, corrected for albumin" where no
+  one looks for it), gets a proper one first: the importer creates the biomarker with
+  LOINC's name for the test, its code and a category (*Blood Laboratory*, *Urine
+  Laboratory*, *Vital Signs*, *Laboratory Tests*), the printed name as an alias. When
+  the household already has a biomarker for the same test under another code, the
+  printed name is added to its aliases instead. A biomarker the importer creates also
+  gets the range the lab printed with that reading as its own (one row: low and high,
+  or the text alone such as "Negative", in the reading's unit; for one sex only when
+  the range itself says so; no age bounds), so a reading entered later, or charted
+  against it, has one too. The lab's printed range still wins for its own readings. A
+  unit Health Assistant does not know gets no row, with a warning. The confirmation
+  screen says which ("new biomarker “Calcium, corrected for albumin” (in Blood
+  Laboratory), created by the importer, range 8.4-10.2 mg/dL from this report"). If
+  that fails, Health Assistant makes its own, as it would have, the result says so,
+  and the one it made gets the printed range after the import. **Health Assistant
+  0.17.1 fails every biomarker create and update a Manager sends** (HTTP 500: its
+  catalog-write hook adds a seed-provenance row its own row-level security refuses),
+  so on 0.17.1 the importer says so once, leaves the naming to Health Assistant and
+  adds only the ranges, which it does take;
+- `ha-importer check` checks every code the app uses against it;
+- a FHIR file's LOINC-coded record with no name of its own is shown by LOINC's name,
+  and a code LOINC does not have, or has deprecated, is flagged;
+- `ha-importer catalog` can tidy the biomarkers already there (below).
+
+A mistyped LOINC code is caught by its check digit whatever the table says.
 
 ## The confirmation screen
 
@@ -96,8 +140,16 @@ docker run --rm -p 127.0.0.1:8765:8765 \
   ghcr.io/wesleykirkland/healthassistant-importer:latest
 ```
 
-To use LOINC's table in the container, mount it too:
-`-v ~/Downloads/Loinc_2.81.zip:/data/loinc.zip:ro -e HA_IMPORTER_LOINC=/data/loinc.zip`.
+The image needs the built table too: build it on the host (above), then mount the
+file read-only and say where it is:
+
+```sh
+docker run --rm -p 127.0.0.1:8765:8765 \
+  -v ~/.config/healthassistant-importer/config.toml:/config/config.toml:ro \
+  -v ~/.local/share/healthassistant-importer/loinc.sqlite:/config/loinc.sqlite:ro \
+  -e HA_IMPORTER_LOINC=/config/loinc.sqlite \
+  ghcr.io/wesleykirkland/healthassistant-importer:latest
+```
 
 Sign in with a Health Assistant account that has the **Manager** role and no MFA:
 the import endpoint accepts no API token, and an admin must use MFA. The account is
@@ -110,6 +162,79 @@ uv run ha-importer read visit.pdf labs.pdf             # what would be imported,
 uv run ha-importer read --json --resources visit.pdf   # the FHIR too
 uv run ha-importer check                               # config, tools, LOINC; exit 2 when unusable
 ```
+
+## Tidy the biomarker catalog
+
+Health Assistant adds a household biomarker for every test name it has not seen,
+named as the lab printed it and in no category, so the same test ends up under
+several names ("alb" by one lab's code, "Albumin" by another's), many of them hard to
+find. `ha-importer catalog` tidies them from your machine, in two steps, as a
+**Manager** (or a system admin: see below):
+
+```sh
+uv run ha-importer catalog plan    # reads, changes nothing; writes the plan, prints it
+uv run ha-importer catalog apply   # shows what is ticked, asks, applies it
+```
+
+`plan` signs in (`--email`, else it asks; the password from `HA_PASSWORD`, else it asks
+without echoing; neither is written anywhere), reads the catalog and how many readings
+each biomarker has, and writes
+`~/.local/share/healthassistant-importer/catalog-plan.toml` (`-o` for another path;
+readable by you only). Each change in it says what it is, before and after, how many
+readings it touches, the category and why, and has `apply = true|false` for you to
+edit:
+
+- **code**: a biomarker with no code whose name (or one of its aliases) is exactly one
+  of the names the importer reads a test by (`TESTS` in `src/ha_importer/codes.py`:
+  "HGB" is hemoglobin 718-7, "plt" platelets; case, spacing and a trailing `.`/`:`
+  aside) gets that test's LOINC code, and is then planned with it like the others.
+  Never by a LOINC name (LOINC has dozens of "Hemoglobin" codes), and not when its
+  readings are in a unit the test is not reported in. Ticked only when its own name
+  matched; a name the importer does not know ("mon%") is listed as "no curated match";
+- **rename** to LOINC's name for the test ("Na" -> "Sodium", "Creat urine" ->
+  "Creatinine, urine"), the old name and the lab's short forms kept as aliases (Health
+  Assistant links a future reading by name or alias, so no alias is ever dropped);
+  where two biomarkers would share a name, the specimen or method tells them apart;
+- **categorize** one with no category, by one table of rules on LOINC's class and
+  specimen (`CATEGORY_RULES` in `src/ha_importer/biomarkers.py`);
+- **merge** biomarkers that LOINC says measure the same thing (component, property,
+  timing, specimen and scale; the method does not count: "albumin by BCG dye" is
+  albumin): the one with the most readings keeps them all, takes the other's name
+  and its readings' names as aliases, and the other is deleted. Ticked only when the
+  readings' units agree and nothing else is in doubt (a different formula, LOINC naming
+  the two apart, readings with no name); otherwise listed unticked with the warning;
+- **relink** readings Health Assistant holds with no biomarker to the one their code or
+  name belongs to;
+- **range**: a household biomarker with no reference range at all (no rows, no
+  min/max) gets one, from what its readings printed: the newest printed range among
+  readings in the unit most of them are in, in that unit. The plan says the reading's
+  date and how many of those readings printed the same range; ticked only when all did.
+
+Other biomarkers with no LOINC code are listed as left alone. Health Assistant's own
+(system) biomarkers are changed only by a system admin; it lets a Manager neither merge
+into nor relink to one, so as a Manager a household biomarker for the same test as a
+system one is listed as kept apart (and coding one by name is left unticked: Health
+Assistant looks in the household's biomarkers first, so it would take the readings
+that now go to the system one). Signed in as a system admin (the account that set
+Health Assistant up), the plan merges it into the system one instead. Health Assistant
+makes an admin enrol MFA before a password sign-in, which this command cannot do, so
+in practice that needs an admin account without MFA.
+
+On **Health Assistant 0.17.1**, only the **range** and **relink** changes go through
+for a Manager: it fails every biomarker update with HTTP 500 (see above), so code,
+rename, categorize and merge are reported `failed` (a merge fails on its first step,
+adding the aliases, before it deletes anything). Plan and apply again once Health
+Assistant is fixed: what was done is skipped.
+
+`apply` re-reads the catalog and checks each ticked change against what the plan saw:
+one whose biomarker has changed since is refused as stale (plan again), one already
+done is skipped. A merge adds the aliases first, then deletes the duplicate (Health
+Assistant leaves its readings unlinked), then relinks them by name, and counts what
+moved; at the end it checks that no reading of those names is left with no biomarker.
+Into a system biomarker it relinks first, so a refusal leaves the duplicate as it was.
+It prints one line per change (`done`, `already`, `stale`, `failed`, `mismatch`) and
+is safe to run again after a failure: it finishes what is left. `--yes` skips the
+question.
 
 ## Privacy
 
@@ -180,10 +305,16 @@ only the type. Uvicorn's access lines show method, path (no query string, the ba
 `{batch_id}`) and status, not the client address. yourphr-sync's lines, which name
 doctors and records, stay with the import's result page and are not printed.
 
+`ha-importer catalog` sends the same kind of telemetry when the variables are set:
+counts of biomarkers and changes by kind, and each change's kind and outcome. No
+biomarker name, code, range or reading leaves; the plan file stays on your
+machine. The importer's own biomarker step sends counts only (created, aliased,
+ranged, failed).
+
 `tests/test_telemetry_canary.py` runs a whole session (sign in, a visit and a scanned
-lab report, the existing-records check, the import) with telemetry on, checks that
-none of the fictional person's details appear in any span, metric or log line, and
-that every stage has its spans.
+lab report, the existing-records check, the import) and a catalog plan and apply with
+telemetry on, checks that none of the fictional person's details appear in any span,
+metric or log line, and that every stage has its spans.
 
 ## Development
 
@@ -192,6 +323,10 @@ mise run check   # ruff, arbitre (workflows), tests with 100% branch coverage
 mise run e2e     # the image against a pinned Health Assistant (needs Docker)
 mise run image   # build ha-importer:dev
 ```
+
+The tests and the e2e run use a made-up LOINC table (`tests/data/loinc-synthetic.csv`
+and `tests/loincdata.py`, built through `ha-importer loinc build`); LOINC's own file is
+never in this repository.
 
 `tests/data` holds made-up fixture documents (written by `tests/data/make_pdfs.py`, kept
 with Git LFS: run `git lfs pull` after cloning): athenaPractice prints, a patient
@@ -219,4 +354,5 @@ This material contains content from LOINC (<https://loinc.org>). LOINC is copyri
 © Regenstrief Institute, Inc. and the Logical Observation Identifiers Names and Codes
 (LOINC) Committee and is available at no cost under the license at
 <https://loinc.org/license>. LOINC® is a registered United States trademark of
-Regenstrief Institute, Inc. LOINC's table itself is not shipped.
+Regenstrief Institute, Inc. LOINC's table itself is not shipped: you download it and
+build the app's copy yourself.

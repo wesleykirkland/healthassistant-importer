@@ -55,9 +55,10 @@ def _ha_http(token: str = "") -> httpx.Client:
     return httpx.Client(base_url=f"{HA_URL}/api/v1", headers=headers, timeout=120)
 
 
-def _set_up_health_assistant(setup_token: str) -> str:
+def _set_up_health_assistant(setup_token: str) -> tuple[str, str]:
     """The first-run setup, the catalog, the importer's Manager and the patient.
-    Returns the patient id."""
+    Returns the patient id, and the system admin's access token (from the setup:
+    an admin's password sign-in waits on MFA enrolment)."""
     with _ha_http() as anon:
         r = _ok(
             anon.post(
@@ -89,12 +90,13 @@ def _set_up_health_assistant(setup_token: str) -> str:
         )
         _ok(admin.put(f"/users/{user['id']}", params={"role": "MANAGER"}), "make it a Manager")
         patient = _ok(admin.post("/patients", json=PATIENT), "create the patient").json()
-    return str(patient["id"])
+    return str(patient["id"]), str(r.json()["access_token"])
 
 
 @dataclass
 class Stack:
     patient_id: str
+    admin_token: str = ""
 
     def health_assistant(self) -> HealthAssistant:
         """phr_sync's client, signed in as the importer's account, to read back."""
@@ -107,7 +109,7 @@ class Stack:
 def stack() -> Stack:
     # Nothing to tear down here: scripts/e2e.sh removes the whole stack afterwards.
     env_file = _env_file()
-    return Stack(_set_up_health_assistant(_secrets(env_file)["HA_SETUP_TOKEN"]))
+    return Stack(*_set_up_health_assistant(_secrets(env_file)["HA_SETUP_TOKEN"]))
 
 
 @pytest.fixture(scope="session")

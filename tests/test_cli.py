@@ -10,7 +10,7 @@ import pytest
 import samples
 
 from ha_importer import __main__ as cli
-from ha_importer import __version__, document
+from ha_importer import __version__, document, loinc
 
 CONFIG = """
 ha_url = "http://health.example.test"
@@ -61,30 +61,38 @@ def test_version(capsys: pytest.CaptureFixture[str]) -> None:
     assert capsys.readouterr().out.strip() == f"ha-importer {__version__}"
 
 
-def test_check(config: str, capsys: pytest.CaptureFixture[str]) -> None:
+def test_check(config: str, loinc_table: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert cli.main(["--config", config, "check"]) == 0
-    out = capsys.readouterr().out
-    assert out.splitlines() == [f"config: {config}", "ok"]
+    out = capsys.readouterr().out.splitlines()
+    assert out[0] == f"config: {config}"
+    assert out[1].startswith(f"loinc: {loinc_table}: LOINC 9.2 table (")
+    assert out[2:] == ["ok"]
 
 
 def test_check_with_loinc(
     config: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
 ) -> None:
-    table = tmp_path / "Loinc.csv"
-    table.write_text(
+    csv = tmp_path / "Loinc.csv"
+    csv.write_text(
         "LOINC_NUM,LONG_COMMON_NAME,STATUS\n"
         "2951-2,Sodium [Moles/volume] in Serum or Plasma,DEPRECATED\n"
     )
+    table = tmp_path / "loinc.sqlite"
+    loinc.build(csv, table)
     monkeypatch.setenv("HA_IMPORTER_LOINC", str(table))
     assert cli.main(["--config", config, "check"]) == 0  # its warnings leave it usable
     out = capsys.readouterr().out.splitlines()
-    assert out[:2] == [f"config: {config}", f"loinc: {table} (1 codes)"]
+    assert out[1].startswith(f"loinc: {table}: LOINC table (1 codes, built ")
     assert "warning: loinc: 2951-2 (Sodium) is deprecated in LOINC: Sodium" in out[2]
     assert "warning: loinc: 2823-3 (Potassium) is not in LOINC's table" in out
     assert out[-1] == "ok"
-    monkeypatch.setenv("HA_IMPORTER_LOINC", str(tmp_path / "absent.zip"))
-    assert cli.main(["--config", config, "check"]) == 2
-    assert "problem: loinc_table: " in capsys.readouterr().out
+    # LOINC's download is not the table, and no table is a problem: serve would not start
+    for wrong in (csv, tmp_path / "absent.sqlite"):
+        monkeypatch.setenv("HA_IMPORTER_LOINC", str(wrong))
+        assert cli.main(["--config", config, "check"]) == 2
+        out = capsys.readouterr().out
+        assert f"problem: loinc_table: {wrong}: " in out
+        assert "build it with `ha-importer loinc build Loinc_<version>.zip`" in out
 
 
 def test_check_problems(

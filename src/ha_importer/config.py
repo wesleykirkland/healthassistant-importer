@@ -7,7 +7,7 @@ environment instead, so the image needs no file for a first run.
     ha_url = "https://health.example.org"
     timezone = "America/New_York"
 
-    loinc_table = "~/Downloads/Loinc_2.81.zip"   # optional: ha_importer.loinc
+    loinc_table = "~/.local/share/healthassistant-importer/loinc.sqlite"   # the default
 
     [[source]]
     id = "endo"          # never change it: every record id is derived from it
@@ -58,7 +58,8 @@ class Settings:
     # elsewhere must not reach a signed-in session through a name it controls).
     allowed_hosts: tuple[str, ...] = ("127.0.0.1", "localhost")
     max_upload_mb: int = 50
-    # LOINC's Loinc.csv, or the zip it is downloaded as (ha_importer.loinc). Optional.
+    # LOINC's table as `ha-importer loinc build` writes it (ha_importer.loinc); empty:
+    # the default path. Required by `serve`.
     loinc_table: str = ""
 
     @property
@@ -155,7 +156,7 @@ def parse(data: dict[str, Any], env: dict[str, str] | None = None) -> Settings:
     sources = _sources(data.get("source"), problems)
     loinc_table = e.get("HA_IMPORTER_LOINC") or data.get("loinc_table") or ""
     if not isinstance(loinc_table, str):
-        problems.append("loinc_table: expected the path of LOINC's Loinc.csv or its zip")
+        problems.append("loinc_table: expected the path `ha-importer loinc build` wrote")
         loinc_table = ""
     if problems:
         raise ConfigError(problems)

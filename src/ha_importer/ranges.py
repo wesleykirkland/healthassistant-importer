@@ -1,0 +1,170 @@
+"""A reading's printed reference range, as a biomarker's own range in Health Assistant.
+
+Health Assistant 0.17.1 picks the range a reading is judged by in this order
+(services/biomarkers/reference_ranges.py, ``pick_reference_range``): the range the lab
+printed on that reading (the FHIR ``referenceRange`` the importer sends, which always
+wins); else the biomarker's stratified ranges (rows by sex, age and unit, ``POST
+/biomarkers/{id}/reference-ranges``); else the biomarker's one global min/max, which
+has no unit. A biomarker Health Assistant made from a reading has none of the last
+two, so a reading entered by hand, or charted against the biomarker, has no range.
+
+The importer gives such a biomarker one stratified row from a printed range: low and
+high (or the text alone, "<5", "Negative", when the lab printed no bounds), in the
+unit the reading was printed in (Health Assistant matches a row to a reading by unit
+id; a unit it does not know gets no row), for one sex only when the range itself says
+so (FHIR ``appliesTo``; never inferred from the patient), with no age bounds. The
+global min/max is left alone: it has no unit to be read in.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+
+from ha_importer import codes, ucum
+
+_SEXES = {"male": "MALE", "female": "FEMALE"}
+
+
+@dataclass(frozen=True)
+class Printed:
+    """A printed range and the unit of the reading it was printed with."""
+
+    low: float | None = None
+    high: float | None = None
+    text: str = ""
+    unit: str = ""  # as the reading carries it ("mg/dL", "x10E3/uL")
+    ucum: str = ""  # its UCUM code, when it has one
+    sex: str = ""  # MALE / FEMALE when the range is for one sex only
+
+    @property
+    def bounds(self) -> bool:
+        return self.low is not None or self.high is not None
+
+    def same(self) -> tuple[Any, ...]:
+        """What two readings must share to have printed the same range."""
+        return (self.low, self.high, "" if self.bounds else self.text, self.sex)
+
+    def shown(self) -> str:
+        """As the review shows it: "8.4-10.2 mg/dL", "<5 mg/dL", "Negative"."""
+        if self.text:
+            what = self.text
+        elif self.low is not None and self.high is not None:
+            what = f"{self.low:g}-{self.high:g}"
+        elif self.low is not None:
+            what = f">={self.low:g}"
+        else:
+            what = f"<={self.high:g}"
+        for_sex = f" ({self.sex.lower()})" if self.sex else ""
+        return f"{what} {self.unit}".strip() + for_sex
+
+    def body(self, unit_id: str) -> dict[str, Any]:
+        """``POST /biomarkers/{id}/reference-ranges``: no age bounds, no conditions."""
+        out: dict[str, Any] = {"unit_id": unit_id}
+        if self.bounds:
+            out |= {"low": self.low, "high": self.high}
+        else:
+            out["text"] = self.text
+        if self.sex:
+            out["sex"] = self.sex
+        return out
+
+
+def _number(bound: Any) -> float | None:
+    value = bound.get("value") if isinstance(bound, dict) else None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value)
+
+
+def _list(value: Any) -> list[Any]:
+    return value if isinstance(value, list) else []
+
+
+def _sex(entry: dict[str, Any]) -> str:
+    """MALE / FEMALE when the range's ``appliesTo`` names one sex (FHIR's
+    administrative-gender codes), else ""."""
+    codings = [
+        coding
+        for concept in _list(entry.get("appliesTo") or entry.get("applies_to"))
+        if isinstance(concept, dict)
+        for coding in _list(concept.get("coding"))
+        if isinstance(coding, dict)
+    ]
+    found = (_SEXES.get(str(c.get("code") or "").lower(), "") for c in codings)
+    return next((sex for sex in found if sex), "")
+
+
+def of(quantity: Any, ranges: Any) -> Printed | None:
+    """The printed range of a reading: its quantity and its FHIR ``referenceRange``
+    (the first entry that has bounds or text). None when it has none, or bounds that
+    contradict each other."""
+    quantity = quantity if isinstance(quantity, dict) else {}
+    for entry in _list(ranges):
+        if not isinstance(entry, dict):
+            continue
+        low, high = _number(entry.get("low")), _number(entry.get("high"))
+        text = str(entry.get("text") or "").strip()
+        if low is None and high is None and not text:
+            continue
+        if low is not None and high is not None and low > high:
+            return None
+        unit = str(quantity.get("unit") or quantity.get("code") or "").strip()
+        return Printed(low, high, text, unit, unit_code(quantity), _sex(entry))
+    return None
+
+
+def of_resource(r: dict[str, Any]) -> Printed | None:
+    """A FHIR Observation's, as the importer sends it."""
+    return of(r.get("valueQuantity"), r.get("referenceRange"))
+
+
+def of_observation(o: dict[str, Any]) -> Printed | None:
+    """A reading as Health Assistant's API lists it."""
+    return of(o.get("value_quantity"), o.get("reference_range"))
+
+
+def ucum_of(text: str) -> str:
+    """UCUM's code for a unit, read as UCUM reads it (case matters: "g/L" is not
+    "G/L"), else as the importer reads a printed one, else the text as it is."""
+    text = text.strip()
+    if not text:
+        return ""
+    parsed = ucum.parse(text)
+    if parsed:
+        return parsed
+    found, _ = codes.find_unit(text)
+    return found.ucum if found else text
+
+
+def unit_code(quantity: dict[str, Any]) -> str:
+    """A quantity's unit as its UCUM code (its ``code`` when it carries one)."""
+    return ucum_of(str(quantity.get("code") or quantity.get("unit") or ""))
+
+
+def has_range(biomarker: dict[str, Any]) -> bool:
+    """Whether a biomarker (as ``GET /biomarkers/`` lists it) has a range of its own:
+    any stratified row, or a global min/max."""
+    return bool(biomarker.get("reference_ranges")) or any(
+        biomarker.get(k) is not None for k in ("reference_range_min", "reference_range_max")
+    )
+
+
+def unit_ids(units: Any) -> dict[str, str]:
+    """``GET /biomarkers/units`` as symbol (lower case, as Health Assistant compares
+    them) -> id."""
+    out: dict[str, str] = {}
+    for u in _list(units):
+        if isinstance(u, dict) and u.get("symbol") and u.get("id"):
+            out.setdefault(str(u["symbol"]).lower(), str(u["id"]))
+    return out
+
+
+def unit_id(p: Printed, ids: dict[str, str]) -> str:
+    """Health Assistant's id for the range's unit: the unit as the reading carries it
+    (what Health Assistant itself matches a reading's unit by), else its UCUM code;
+    "" when it knows neither."""
+    for symbol in (p.unit, p.ucum):
+        if symbol and symbol.lower() in ids:
+            return ids[symbol.lower()]
+    return ""

@@ -35,6 +35,7 @@
   {% if upload.outcome %}
   <div class="{{ 'done' if upload.outcome.ok else 'problem' }}">
     <p><strong>{{ 'Imported' if upload.outcome.ok else 'Import failed' }}</strong>: {{ upload.outcome.created }} created, {{ upload.outcome.updated }} updated in the bundle import{% if upload.outcome.errors %}; {{ upload.outcome.errors|length }} errors{% endif %}.</p>
+    {% for p in upload.outcome.prepared %}<p class="small">Biomarkers: {{ p }}</p>{% endfor %}
     {% for e in upload.outcome.errors %}<p class="small">{{ e }}</p>{% endfor %}
     {% for w in upload.outcome.warnings %}<p class="small warn">Health Assistant: {{ w }}</p>{% endfor %}
     {% if upload.outcome.log %}

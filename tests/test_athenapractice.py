@@ -423,3 +423,30 @@ def test_a_real_scanned_lab_report(settings: Settings, source: Source) -> None:
         ("Glucose", "112 mg/dL · high · range 70-99"),
     ]
     assert not any(i.blocked for i in results)
+
+
+def test_corrected_calcium_gets_its_loinc_code(settings: Settings, source: Source) -> None:
+    """A CMP's corrected calcium, printed as athenaPractice prints it: coded 46099-8,
+    so Health Assistant files it under that code, not a new uncoded biomarker."""
+    lab = samples.text(
+        "Lab Report: CMP ( 01/15/2025 )",
+        [
+            "",
+            "Date Collected: 01/14/2025 8:25 AM",
+            "Tests: (1) CMP",
+            "  Calcium                 8.9 mg/dL          8.6-10.3",
+            "  Corrected Calcium           [L] 8.3 mg/dl                  8.4-10.2",
+        ],
+    )
+    ex = _read(samples.doc(lab, name="cmp.pdf"), settings, source)
+    results = {i.label: i for i in ex.items if i.section.startswith("Lab results")}
+    corrected = results["Calcium, corrected for albumin"]
+    assert corrected.value == "8.3 mg/dL · low · range 8.4-10.2"
+    code = corrected.resource["code"]
+    assert code["coding"][0] == {
+        "system": "http://loinc.org",
+        "code": "46099-8",
+        "display": "Calcium, corrected for albumin",
+    }
+    assert corrected.resource["referenceRange"][0]["low"]["value"] == 8.4
+    assert results["Calcium"].resource["code"]["coding"][0]["code"] == "17861-6"

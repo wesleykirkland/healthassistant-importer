@@ -410,16 +410,91 @@ def test_a_reading_with_no_biomarker_starts_unticked(client: TestClient, fake: F
     del coded["valueQuantity"]
     url = _batch(client, ("export.json", _bundle(POTASSIUM, glucose, coded)))
     page = client.get(url).text
+    # LOINC's table knows its code: the importer creates it, named and filed
     assert (
-        "new biomarker \u201cPotassium\u201d (Health Assistant adds it, with no category)" in page
+        "new biomarker \u201cPotassium\u201d (in Blood Laboratory), created by the importer" in page
     )
-    assert (
-        "biomarker \u201cFasting Glucose\u201d (in Blood Laboratory)" not in page
-    )  # GLU: no alias
+    # GLU: no alias, no code: Health Assistant adds one, in no category
+    assert "new biomarker \u201cGLU\u201d (Health Assistant adds it, with no category)" in page
     assert "no biomarker in Health Assistant: a new one would hold numbers" in page
     assert "1 reading Health Assistant would keep with no biomarker" in page
     ticked = re.findall(r'name="include" value="([^"]+)" [^>]*checked', page)
     assert ticked == ["0:Observation/k-2025", "0:Observation/g"]
+
+
+def test_the_importer_prepares_new_biomarkers(client: TestClient, fake: FakeHA) -> None:
+    """A reading Health Assistant would file under a new biomarker named as printed,
+    in no category, gets a proper one first (or its name added to the household's own
+    of the same test), and links to it on import."""
+    _sign_in(client)
+    fake.biomarkers.append(
+        {
+            "id": "bio-albumin",
+            "name": "Albumin",
+            "code": "1751-7",
+            "coding_system": "loinc",
+            "aliases": [],
+            "value_type": "quantity",
+            "tenant_id": "tenant-1",
+        }
+    )
+    alb = {
+        **POTASSIUM,
+        "id": "alb",
+        "code": {"text": "ALB BCG", "coding": [{"system": "http://loinc.org", "code": "61151-7"}]},
+        "valueQuantity": {"value": 4.1, "unit": "g/dL"},
+    }
+    url = _batch(client, ("export.json", _bundle(POTASSIUM, alb)))
+    page = client.get(url).text
+    assert (
+        "biomarker \u201cAlbumin\u201d (with no category); the importer adds "
+        "\u201cALB BCG\u201d to its names" in page
+    )
+    client.post(
+        url, data={"include": ["0:Observation/k-2025", "0:Observation/alb"], "action": "import"}
+    )
+    created = next(b for b in fake.biomarkers if b["name"] == "Potassium")
+    assert created["code"] == "2823-3"
+    assert created["aliases"] == []  # the reading's name is the biomarker's
+    assert created["class_concept_slug"] == "blood-laboratory"
+    assert created["is_telemetry"] is False
+    assert next(b for b in fake.biomarkers if b["id"] == "bio-albumin")["aliases"] == ["ALB BCG"]
+    linked = {o["code"]["text"]: o["biomarker_id"] for o in fake.observations}
+    assert linked == {"Potassium": created["id"], "ALB BCG": "bio-albumin"}
+    page = client.get(url).text
+    assert "Biomarkers: created biomarker \u201cPotassium\u201d for \u201cPotassium\u201d" in page
+    assert "Biomarkers: added \u201cALB BCG\u201d to biomarker \u201cAlbumin\u201d" in page
+
+
+def test_a_new_biomarker_takes_the_printed_range(client: TestClient, fake: FakeHA) -> None:
+    """The review says which range the new biomarker gets; the import adds it, in the
+    reading's unit."""
+    _sign_in(client)
+    k = {
+        **POTASSIUM,
+        "referenceRange": [{"low": {"value": 3.5, "unit": "mEq/L"}, "high": {"value": 5.0}}],
+    }
+    url = _batch(client, ("export.json", _bundle(k)))
+    page = client.get(url).text
+    assert "created by the importer, range 3.5-5 mEq/L from this report" in page
+    client.post(url, data={"include": ["0:Observation/k-2025"], "action": "import"})
+    created = next(b for b in fake.biomarkers if b["name"] == "Potassium")
+    (row,) = created["reference_ranges"]
+    assert (row["low"], row["high"], row["text"]) == (3.5, 5.0, None)
+    assert row["unit_id"] == next(u["id"] for u in fake.units if u["symbol"] == "mEq/L")
+    page = client.get(url).text
+    assert "Biomarkers: range 3.5-5 mEq/L for \u201cPotassium\u201d, from this report" in page
+
+
+def test_preparing_biomarkers_fails_softly(client: TestClient, fake: FakeHA) -> None:
+    _sign_in(client)
+    url = _batch(client, ("export.json", _bundle(POTASSIUM)))
+    fake.fail_writes = {"create": 403}
+    client.post(url, data={"include": ["0:Observation/k-2025"], "action": "import"})
+    page = client.get(url).text
+    assert "could not prepare the biomarker for \u201cPotassium\u201d" in page
+    assert fake.imports  # imported all the same: Health Assistant adds its own
+    assert next(b for b in fake.biomarkers if b["name"] == "Potassium")["code"] == "2823-3"
 
 
 def test_a_known_biomarker_links_to_its_page(client: TestClient, fake: FakeHA) -> None:

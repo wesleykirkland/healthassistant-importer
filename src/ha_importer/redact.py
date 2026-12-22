@@ -59,6 +59,11 @@ SPAN_NAMES = frozenset(
         "plan records",
         "import document",
         "import bundle",
+        "prepare biomarkers",
+        "range new biomarkers",
+        "catalog plan",
+        "catalog apply",
+        "catalog change",
         # phr_sync (v2.0.0)
         "phr-sync pass",
         "phr-sync source",

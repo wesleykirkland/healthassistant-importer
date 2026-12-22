@@ -25,7 +25,7 @@ def test_a_full_file(tmp_path: Path) -> None:
         'timezone = "America/New_York"\n'
         'allowed_hosts = ["127.0.0.1", "importer.example.test"]\n'
         "max_upload_mb = 5\n"
-        'loinc_table = " ~/loinc/Loinc.csv "\n'
+        'loinc_table = " ~/loinc/loinc.sqlite "\n'
         "[[source]]\n"
         'id = "endo"\n'
         'name = "  Example Endocrinology  "\n'
@@ -37,7 +37,7 @@ def test_a_full_file(tmp_path: Path) -> None:
     assert settings.zone.key == "America/New_York"
     assert settings.allowed_hosts == ("127.0.0.1", "importer.example.test")
     assert settings.max_upload_mb == 5
-    assert settings.loinc_table == "~/loinc/Loinc.csv"
+    assert settings.loinc_table == "~/loinc/loinc.sqlite"
     assert settings.sources == (Source("endo", "Example Endocrinology"),)
 
 
@@ -47,10 +47,10 @@ def test_the_environment_overrides_the_file() -> None:
         "HA_HOST": "ha.internal.test",
         "HA_IMPORTER_TIMEZONE": "Europe/Paris",
         "HA_IMPORTER_ALLOWED_HOSTS": "localhost, importer.example.test",
-        "HA_IMPORTER_LOINC": "/data/Loinc.zip",
+        "HA_IMPORTER_LOINC": "/config/loinc.sqlite",
     }
     settings = config.parse(
-        {"ha_url": "http://other.example.test", "loinc_table": "/elsewhere.csv"}, env
+        {"ha_url": "http://other.example.test", "loinc_table": "/elsewhere.sqlite"}, env
     )
     assert settings.ha_url == "http://ha.example.test"
     assert settings.ha_host == "ha.internal.test"
@@ -58,7 +58,7 @@ def test_the_environment_overrides_the_file() -> None:
     assert config.parse({"ha_url": "http://ha.example.test"}, {}).ha_web == "http://ha.example.test"
     assert settings.timezone == "Europe/Paris"
     assert settings.allowed_hosts == ("localhost", "importer.example.test")
-    assert settings.loinc_table == "/data/Loinc.zip"
+    assert settings.loinc_table == "/config/loinc.sqlite"
 
 
 def test_parse_reads_os_environ_by_default(monkeypatch: pytest.MonkeyPatch) -> None:

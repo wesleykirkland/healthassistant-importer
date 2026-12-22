@@ -4,14 +4,16 @@ Health Assistant."""
 from __future__ import annotations
 
 import logging
+import uuid
 from dataclasses import replace
 
+import httpx
 import pytest
 import samples
 from fakeha import EMAIL, PASSWORD, PATIENT_ID, FakeHA
 from phr_sync.clients import SyncError
 
-from ha_importer import health, importer
+from ha_importer import catalog, existing, health, importer, ranges
 from ha_importer.config import Settings, Source
 from ha_importer.readers import read
 
@@ -174,3 +176,194 @@ def test_a_failed_follow_up_step(settings: Settings, source: Source, fake: FakeH
     assert not outcome.ok
     assert outcome.errors == ["a follow-up step failed (events, visits or documents): see the log"]
     assert any(line.startswith("error: source import events") for line in outcome.log)
+
+
+def _reading(text: str, code: str) -> dict:
+    return {
+        "resourceType": "Observation",
+        "id": f"r-{code}",
+        "status": "final",
+        "code": {"text": text, "coding": [{"system": "http://loinc.org", "code": code}]},
+        "effectiveDateTime": "2025-01-15",
+        "valueQuantity": {"value": 4.0, "unit": "mmol/L"},
+    }
+
+
+def test_preparing_biomarkers(settings: Settings, fake: FakeHA) -> None:
+    """Created or aliased against the catalog as it is at import time."""
+    ha = _signed_in(settings, fake)
+    fake.biomarkers += [
+        {"id": "na", "name": "Sodium", "code": "2951-2", "aliases": ["Na+"], "tenant_id": "t"},
+        {"id": "k", "name": "K made meanwhile", "code": "2823-3", "aliases": [], "tenant_id": "t"},
+    ]
+    prepare = [
+        existing.Prepare("2951-2", "na+", alias_for="na"),  # has it already
+        existing.Prepare("2951-2", "NA+", alias_for="na"),  # the same, asked twice
+        existing.Prepare("2951-2", "Sodium, serum", alias_for="na"),
+        existing.Prepare("2160-0", "Creatinine level", "Creatinine", "blood-laboratory"),
+        existing.Prepare("2823-3", "K", "Potassium", "blood-laboratory"),  # made meanwhile
+        existing.Prepare("2160-0", "Creat", "Creatinine", "blood-laboratory"),
+        existing.Prepare("8867-4", "Pulse", "Heart rate", "vital-signs", telemetry=True),
+        existing.Prepare("2345-7", "Glu", alias_for="gone"),
+        existing.Prepare("9279-1", "Breaths", "Respiratory rate"),  # no category
+    ]
+    resources = [_reading("Creat", "2160-0")]
+    outcome = importer.run(ha, resources, source_key="k", patient_id=PATIENT_ID, prepare=prepare)
+    assert outcome.prepared == [
+        "added \u201cSodium, serum\u201d to biomarker \u201cSodium\u201d",
+        "created biomarker \u201cCreatinine\u201d for \u201cCreat\u201d",
+        "created biomarker \u201cHeart rate\u201d for \u201cPulse\u201d",
+        "created biomarker \u201cRespiratory rate\u201d for \u201cBreaths\u201d",
+    ]
+    assert outcome.warnings == [
+        "could not prepare the biomarker for \u201cGlu\u201d (the biomarker is gone): "
+        "Health Assistant adds one itself"
+    ]
+    rows = {b["name"]: b for b in fake.biomarkers}
+    assert rows["Creatinine"]["aliases"] == ["Creat"]
+    assert rows["Creatinine"]["class_concept_slug"] == "blood-laboratory"
+    assert rows["Heart rate"]["is_telemetry"] is True
+    assert rows["Respiratory rate"]["class_concept_id"] is None
+    assert rows["Sodium"]["aliases"] == ["Na+", "Sodium, serum"]
+    assert "Potassium" not in rows
+    assert fake.observations[0]["biomarker_id"] == rows["Creatinine"]["id"]
+
+
+def test_preparing_biomarkers_when_the_catalog_cannot_be_read(
+    settings: Settings, fake: FakeHA
+) -> None:
+    ha = _signed_in(settings, fake)
+    fake.fail_lists = {"biomarkers": 500}
+    prepare = [existing.Prepare("2160-0", "Creat", "Creatinine", "blood-laboratory")]
+    resources = [_reading("Creat", "2160-0")]
+    outcome = importer.run(ha, resources, source_key="k", patient_id=PATIENT_ID, prepare=prepare)
+    assert outcome.ok
+    assert outcome.warnings == [
+        "biomarkers not prepared (Health Assistant biomarkers: HTTP 500): Health Assistant "
+        "adds them"
+    ]
+
+
+def test_a_new_biomarker_gets_the_printed_range(settings: Settings, fake: FakeHA) -> None:
+    """One row from the reading's printed range, in its unit; a unit Health Assistant
+    does not know, or a refused write, is a warning (the import goes on)."""
+    ha = _signed_in(settings, fake)
+    calcium = ranges.Printed(8.4, 10.2, "", "mg/dL", "mg/dL")
+    prepare = [
+        existing.Prepare(
+            "46099-8",
+            "Corrected Calcium",
+            "Calcium, corrected for albumin",
+            "blood-laboratory",
+            range=calcium,
+        ),
+        existing.Prepare(
+            "2160-0", "Creat", "Creatinine", range=ranges.Printed(text="Negative", unit="zorks")
+        ),
+        existing.Prepare("2823-3", "K", "Potassium", range=ranges.Printed(3.5, 5.1, unit="mmol/L")),
+    ]
+    fake.fail_writes = {f"reference-ranges:{_made_id('potassium')}": 403}
+    outcome = importer.run(ha, [], source_key="k", patient_id=PATIENT_ID, prepare=prepare)
+    assert outcome.prepared == [
+        "created biomarker \u201cCalcium, corrected for albumin\u201d for "
+        "\u201cCorrected Calcium\u201d",
+        "range 8.4-10.2 mg/dL for \u201cCalcium, corrected for albumin\u201d, from this report",
+        "created biomarker \u201cCreatinine\u201d for \u201cCreat\u201d",
+        "created biomarker \u201cPotassium\u201d for \u201cK\u201d",
+    ]
+    assert outcome.warnings == [
+        "range Negative zorks not added to \u201cCreatinine\u201d (Health Assistant has no unit "
+        "\u201czorks\u201d)",
+        "range 3.5-5.1 mmol/L not added to \u201cPotassium\u201d "
+        "(Health Assistant reference range: HTTP 403)",
+    ]
+    rows = {b["name"]: b for b in fake.biomarkers}
+    (row,) = rows["Calcium, corrected for albumin"]["reference_ranges"]
+    assert (row["low"], row["high"], row["unit_id"], row["sex"]) == (8.4, 10.2, "unit-0", None)
+    # the global min/max (no unit) is left alone
+    assert rows["Calcium, corrected for albumin"].get("reference_range_min") is None
+
+
+def _made_id(slug: str) -> str:
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"biomarker/{slug}"))
+
+
+def _calcium(range_: ranges.Printed | None) -> existing.Prepare:
+    return existing.Prepare(
+        "46099-8", "Corrected Calcium", "Calcium, corrected for albumin", range=range_
+    )
+
+
+CALCIUM_RANGE = ranges.Printed(8.4, 10.2, "", "mg/dL", "mg/dL")
+
+
+def test_a_biomarker_health_assistant_made_gets_the_range(settings: Settings, fake: FakeHA) -> None:
+    """Health Assistant 0.17.1 refuses the create (a 500): it makes its own on import,
+    and that one gets the printed range (a range is a write it does not refuse)."""
+    ha = _signed_in(settings, fake)
+    fake.fail_writes = {"create": 500}
+    resources = [_reading("Corrected Calcium", "46099-8"), _reading("Old", "2345-7")]
+    prepare = [
+        _calcium(CALCIUM_RANGE),
+        existing.Prepare("2160-0", "Creat", "Creatinine"),  # no range
+        existing.Prepare("2093-3", "Chol", "Cholesterol", range=CALCIUM_RANGE),  # not imported
+    ]
+    outcome = importer.run(ha, resources, source_key="k", patient_id=PATIENT_ID, prepare=prepare)
+    assert outcome.ok
+    # One warning: the rest are left to Health Assistant, not tried and refused
+    assert outcome.warnings == [
+        "Health Assistant failed to make or name biomarkers (Health Assistant biomarker "
+        "create: HTTP 500): it adds its own on import, named as printed, and they get the "
+        "printed ranges"
+    ]
+    assert (
+        sum(1 for r in fake.requests if r.method == "POST" and r.url.path.endswith("/biomarkers/"))
+        == 1
+    )
+    assert outcome.prepared == [
+        "range 8.4-10.2 mg/dL for \u201cCorrected Calcium\u201d, from this report"
+    ]
+    (row,) = [b for b in fake.biomarkers if b["name"] == "Corrected Calcium"]
+    assert row["code"] == "46099-8"
+    assert [(r["low"], r["high"]) for r in row["reference_ranges"]] == [(8.4, 10.2)]
+    # Again: it has one now, so nothing is added
+    outcome = importer.run(ha, resources, source_key="k", patient_id=PATIENT_ID, prepare=prepare)
+    assert outcome.prepared == []
+    assert len(row["reference_ranges"]) == 1
+
+
+def test_late_ranges_when_the_catalog_cannot_be_read(
+    settings: Settings, fake: FakeHA, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ha = _signed_in(settings, fake)
+    fake.fail_writes = {"create": 500}
+    reads = iter([[], httpx.ReadError("gone")])
+
+    def read_catalog(_: object) -> list:
+        got = next(reads)
+        if isinstance(got, Exception):
+            raise got
+        return got
+
+    monkeypatch.setattr(catalog, "read_catalog", read_catalog)
+    resources = [_reading("Corrected Calcium", "46099-8")]
+    outcome = importer.run(
+        ha, resources, source_key="k", patient_id=PATIENT_ID, prepare=[_calcium(CALCIUM_RANGE)]
+    )
+    assert outcome.ok
+    assert outcome.warnings[-1] == "printed ranges not added (ReadError)"
+
+
+def test_preparing_when_health_assistant_drops_the_connection(
+    settings: Settings, fake: FakeHA, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ha = _signed_in(settings, fake)
+
+    def gone(_: object) -> list:
+        raise httpx.RemoteProtocolError("Server disconnected")
+
+    monkeypatch.setattr(catalog, "read_catalog", gone)
+    outcome = importer.run(ha, [], source_key="k", patient_id=PATIENT_ID, prepare=[_calcium(None)])
+    assert outcome.warnings == [
+        "biomarkers not prepared (RemoteProtocolError): Health Assistant adds them"
+    ]

@@ -497,7 +497,8 @@ def test_observations_without_codes_ranges_or_flags() -> None:
     assert bare["valueQuantity"] == {"value": 12, "unit": "zorks"}
     assert not {"issued", "interpretation", "referenceRange", "note"} & set(bare)
     corrected = _item("Corrected Calcium   9.4 mg/dL").resource
-    assert corrected["code"] == {"text": "Calcium, corrected for albumin"}
+    assert corrected["code"]["text"] == "Calcium, corrected for albumin"
+    assert corrected["code"]["coding"][0]["code"] == "46099-8"
     below = _item("Triglycerides       90 mg/dL           <150").resource
     assert set(below["referenceRange"][0]) == {"high", "text"}
     above = _item("Free T4             1.2 ng/dL          >0.8").resource
@@ -615,7 +616,8 @@ def test_correct_checks_the_new_value() -> None:
 )
 def test_the_columns_after_the_value(line: str, parts: tuple[str, ...]) -> None:
     (r,) = labs.parse(line).readings
-    assert (r.name, r.flag, r.value, r.unit, r.range_text) == parts
+    got = (r.name, r.flag, r.value, r.unit, r.range_text)
+    assert got == parts
 
 
 @pytest.mark.parametrize(

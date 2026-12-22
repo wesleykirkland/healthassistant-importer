@@ -21,11 +21,11 @@ timezone = "America/New_York"
 # Largest file accepted, in MB.
 # max_upload_mb = 50
 
-# LOINC's own table, optional: the zip downloaded from loinc.org (free, with an
-# account) or its LoincTable/Loinc.csv. With it, `ha-importer check` checks the
-# app's LOINC codes, and FHIR files' codes are checked and named. HA_IMPORTER_LOINC
-# overrides it.
-# loinc_table = "~/Downloads/Loinc_2.81.zip"
+# LOINC's table, required: the SQLite file `ha-importer loinc build Loinc_<version>.zip`
+# writes from the zip downloaded from loinc.org (free, with an account). Unset: the
+# path below, where the build writes by default. HA_IMPORTER_LOINC overrides it (the
+# container: mount the file read-only and point this at it).
+# loinc_table = "~/.local/share/healthassistant-importer/loinc.sqlite"
 
 # The providers documents come from: picked on the upload page. A source's id
 # namespaces every record id, so importing the same document again updates the same

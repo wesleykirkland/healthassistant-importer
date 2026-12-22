@@ -271,7 +271,22 @@ TESTS: tuple[Test, ...] = (
     ),
     Test("cystatin-c", "Cystatin C", "33863-2", (MG_L,), (0.1, 15)),
     Test("calcium", "Calcium", "17861-6", _CHEM, (2, 20), ("ca", "calcium, serum")),
-    Test("corrected-calcium", "Calcium, corrected for albumin", None, _CHEM, (2, 20)),
+    Test(
+        "corrected-calcium",
+        "Calcium, corrected for albumin",
+        "46099-8",  # [Mass/volume] in Serum or Plasma: the mg/dL one (29265-6 is mmol/L)
+        _CHEM,
+        (4, 16),
+        (
+            "corrected calcium",
+            "calcium, corrected",
+            "calcium corrected for albumin",
+            "ca corrected",
+            "ca, corrected",
+            "calcium (corrected)",
+            "albumin-corrected calcium",
+        ),
+    ),
     Test(
         "calcium-ionized",
         "Calcium, ionized",
@@ -344,7 +359,9 @@ TESTS: tuple[Test, ...] = (
         (1, 20000),
         ("gamma-glutamyl transferase", "gamma glutamyl transferase", "gamma gt", "ggtp"),
     ),
-    Test("ldh", "LDH", "2532-0", _ENZYME, (10, 50000), ("lactate dehydrogenase", "ld")),
+    # 2532-0 (no method) is DISCOURAGED; LOINC maps it to the lactate-to-pyruvate
+    # method most labs run (MapTo.csv, LOINC 2.83).
+    Test("ldh", "LDH", "14804-9", _ENZYME, (10, 50000), ("lactate dehydrogenase", "ld")),
     Test(
         "ck",
         "Creatine kinase",
@@ -815,7 +832,9 @@ TESTS: tuple[Test, ...] = (
         (0, 100000),
         ("anti-hbs", "hep b surface ab, quant", "hbsab, quant"),
     ),
-    Test("lead", "Lead, blood", "5671-3", (UG_DL,), (0, 500), ("blood lead",)),
+    # 5671-3 (blood) is DISCOURAGED; LOINC maps it to venous or capillary blood: a
+    # lab's draw is venous (MapTo.csv, LOINC 2.83).
+    Test("lead", "Lead, blood", "77307-7", (UG_DL,), (0, 500), ("blood lead",)),
     # Heart
     Test(
         "troponin-i",
