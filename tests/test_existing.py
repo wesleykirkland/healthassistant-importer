@@ -6,6 +6,7 @@ list endpoints return (seen from the e2e stack; tests/fakeha.py keeps the same).
 from __future__ import annotations
 
 import base64
+from uuid import NAMESPACE_URL, uuid5
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -230,7 +231,9 @@ def test_load_reads_every_list(fake: FakeHA) -> None:
     fake.vaccinations = [{"id": "v1", "external_id": "x"}]
     fake.events = {"e1": _event("Hypothyroidism")}
     fake.exams = [_exam()]
-    fake.documents = [{"filename": "Visit [phr-8d0c3466-e61f-5663-a724-985f9c965d33].pdf"}]
+    fake.documents = [
+        {"id": "doc-9", "filename": "Visit [phr-8d0c3466-e61f-5663-a724-985f9c965d33].pdf"}
+    ]
     found = Existing.load(_signed_in(fake), PATIENT_ID)
     assert found.warnings == []
     assert found.unknown == set()
@@ -239,6 +242,7 @@ def test_load_reads_every_list(fake: FakeHA) -> None:
     assert [e["id"] for e in found.events] == ["ha-ev-1"]
     assert found.examinations == [_exam()]
     assert found.documents == {"8d0c3466-e61f-5663-a724-985f9c965d33"}
+    assert found.document_ids == {"8d0c3466-e61f-5663-a724-985f9c965d33": "doc-9"}
 
 
 def test_a_list_that_fails_is_a_warning(fake: FakeHA) -> None:
@@ -780,3 +784,28 @@ def test_a_new_biomarker_is_prepared_with_a_distinct_name() -> None:
         {"id": "c", "name": "C", "code": "2951-2", "tenant_id": None},
     ]
     assert biomarker_for(blood, catalog, table).prepare.alias_for == ""
+
+
+def test_a_document_already_there_carries_its_health_assistant_id() -> None:
+    found = Existing(
+        documents={_sid("DocumentReference", "d#attachment0")},
+        document_ids={_sid("DocumentReference", "d#attachment0"): "doc-9"},
+    )
+    resource = {
+        "resourceType": "DocumentReference",
+        "id": "d",
+        "content": [{"attachment": {"contentType": "application/pdf", "data": "JVBERg=="}}],
+    }
+    match = found.matches([resource], KEY)["DocumentReference/d"]
+    assert match.ours and match.document_id == "doc-9"
+
+
+def test_document_ids_are_read_across_pages_and_skip_untagged_files(fake: FakeHA) -> None:
+    tagged = [
+        {"id": f"doc-{n}", "filename": f"Visit [phr-{uuid5(NAMESPACE_URL, str(n))}].pdf"}
+        for n in range(201)
+    ]
+    fake.documents = [{"id": "plain", "filename": "scan.pdf"}, {"id": "none"}, *tagged]
+    found = Existing.load(_signed_in(fake), PATIENT_ID)
+    assert len(found.document_ids) == 201
+    assert set(found.document_ids.values()) == {d["id"] for d in tagged}

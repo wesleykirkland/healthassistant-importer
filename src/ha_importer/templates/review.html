@@ -93,7 +93,7 @@
       </td>
       <td>
         {% if row.imported %}{{ row.destination }}{% else %}<span class="muted">not imported: {{ row.reason }}</span>{% endif %}
-        {% if row.already %}<div class="already {{ 'dup' if row.duplicate else 'ours' }}">{{ row.already }}</div>{% endif %}
+        {% if row.already %}<div class="already {{ 'dup' if row.duplicate else 'ours' }}">{{ row.already }}{% if row.already_document_id and settings.ha_web %} <a href="{{ settings.ha_web }}/documents/{{ row.already_document_id|urlencode }}" target="_blank" rel="noopener noreferrer">open in Health Assistant</a>{% endif %}</div>{% endif %}
         {% if row.biomarker %}<div class="biomarker{{ ' none' if row.unlinked else '' }}">{{ row.biomarker }}{% if row.biomarker_id and settings.ha_web %} <a href="{{ settings.ha_web }}/biomarkers/details/{{ row.biomarker_id|urlencode }}" target="_blank" rel="noopener noreferrer">open in Health Assistant</a>{% endif %}</div>{% endif %}
       </td>
     </tr>

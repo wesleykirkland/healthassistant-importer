@@ -169,6 +169,11 @@ class FakeHA:
 
     def _documents(self, request: httpx.Request) -> httpx.Response:
         if request.method == "GET":
+            params = request.url.params
+            if "limit" in params:  # a paged read
+                start = int(params.get("offset", 0))
+                page = self.documents[start : start + int(params["limit"])]
+                return httpx.Response(200, json=page)
             return httpx.Response(200, json=self.documents)
         self.uploads.append(request.content)
         form = request.content

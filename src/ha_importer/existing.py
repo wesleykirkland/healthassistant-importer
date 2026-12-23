@@ -117,6 +117,9 @@ class Match:
 
     ours: bool
     what: str = ""
+    # Health Assistant's id of the document it already has (a file on the chart), so the
+    # screen can link to it; "" for every other record.
+    document_id: str = ""
 
     @property
     def text(self) -> str:
@@ -138,6 +141,22 @@ def _get(ha: HealthAssistant, what: str, path: str, params: dict[str, Any]) -> A
     if r.status_code >= 400:
         raise SyncError(f"Health Assistant {what}: HTTP {r.status_code} from {path}")
     return r.json()
+
+
+def _document_ids(ha: HealthAssistant) -> dict[str, str]:
+    """Stable id (from the ``[phr-<id>]`` in the filename) -> Health Assistant's document id."""
+    out: dict[str, str] = {}
+    seen = 0
+    while True:
+        page = _items(_get(ha, "documents", "/api/v1/documents", {"limit": 200, "offset": seen}))
+        seen += len(page)
+        for d in page:
+            name = d.get("filename")
+            found = documents.TAG.search(name) if isinstance(name, str) else None
+            if found:
+                out.setdefault(found.group("id"), str(d.get("id") or ""))
+        if len(page) < 200:
+            return out
 
 
 def _observations(ha: HealthAssistant, patient_id: str) -> list[dict[str, Any]]:
@@ -173,6 +192,8 @@ class Existing:
     vaccinations: list[dict[str, Any]] = field(default_factory=list)
     # The stable ids in the names of the documents this account can see.
     documents: set[str] = field(default_factory=set)
+    # ... and Health Assistant's own id for each, to link to the document.
+    document_ids: dict[str, str] = field(default_factory=dict)
     # The biomarker catalog the account sees (system and its tenant's own).
     biomarkers: list[dict[str, Any]] = field(default_factory=list)
     # LOINC's table (ha_importer.loinc.Table), to prepare a reading's new biomarker.
@@ -202,7 +223,7 @@ class Existing:
             "examinations": lambda: ha.examinations(patient_id),
             "allergies": lambda: _allergies(ha, patient_id),
             "vaccinations": lambda: _items(ha.vaccinations(patient_id)),
-            "documents": lambda: documents.keys_in(ha.document_names()),
+            "documents": lambda: found._read_documents(ha),
             "biomarkers": lambda: _items(_get(ha, "biomarkers", "/api/v1/biomarkers/", {})),
         }
         with telemetry.span("load existing records") as current:
@@ -213,6 +234,10 @@ class Existing:
                 telemetry.counts("existing", {n: len(getattr(found, n)) for n in readers})
             )
         return found
+
+    def _read_documents(self, ha: HealthAssistant) -> set[str]:
+        self.document_ids = _document_ids(ha)
+        return set(self.document_ids)
 
     def _load(self, name: str, read: Callable[[], Any]) -> None:
         """One list, under its own span; a failure is a warning and leaves it unknown."""
@@ -266,7 +291,10 @@ class Existing:
         rtype, rid = r["resourceType"], r["id"]
         files = [d.key for d in documents.to_documents([r], source_key=source_key)]
         if files:  # a DocumentReference or a report that carries a file
-            return self._ours_if("documents", lambda: all(k in self.documents for k in files))
+            match = self._ours_if("documents", lambda: all(k in self.documents for k in files))
+            if match is not None and len(files) == 1:
+                return Match(True, document_id=self.document_ids.get(files[0], ""))
+            return match
         encounter = _note_encounter(r) if extras.note_text(r) is not None else None
         if rtype == "DocumentReference" and encounter:  # a visit note: it rides on the visit
             exam = stable_id(source_key, "Encounter", encounter)
