@@ -797,7 +797,8 @@ def test_a_document_already_there_carries_its_health_assistant_id() -> None:
         "content": [{"attachment": {"contentType": "application/pdf", "data": "JVBERg=="}}],
     }
     match = found.matches([resource], KEY)["DocumentReference/d"]
-    assert match.ours and match.document_id == "doc-9"
+    assert match.ours
+    assert match.document_id == "doc-9"
 
 
 def test_document_ids_are_read_across_pages_and_skip_untagged_files(fake: FakeHA) -> None:
