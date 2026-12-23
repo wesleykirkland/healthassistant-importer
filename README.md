@@ -12,6 +12,10 @@ prints, or paper. When a provider has a FHIR API, connect it through
 [yourphr-sync](https://github.com/wesleykirkland/yourphr-sync) instead. This app uses
 the same import code as yourphr-sync (`phr_sync`), so its records look the same.
 
+Tested end to end against Health Assistant **0.18.2**. It is one of the
+[community integrations](https://github.com/health-assistant-io/health-assistant/discussions/411),
+not affiliated with or endorsed by Health Assistant.
+
 ## What it reads
 
 | Document | How | Records |
@@ -89,17 +93,18 @@ With it:
   against it, has one too. The lab's printed range still wins for its own readings. A
   unit Health Assistant does not know is added to it first (`POST /biomarkers/units`,
   named and typed: "mEq/L", *Milliequivalents per liter*), so the range has a unit to
-  be matched by; if Health Assistant refuses (0.17.1 does), that range gets no row,
-  with a warning. `catalog plan` plans such ranges too, saying which unit each adds,
+  be matched by; if Health Assistant refuses (a Manager gets HTTP 403 on 0.18.2, 400 on
+  0.17.1), that range gets no row, with a warning. `catalog plan` plans such ranges too, saying which unit each adds,
   and `catalog apply` adds the unit before the range. The confirmation
   screen says which ("new biomarker “Calcium, corrected for albumin” (in Blood
   Laboratory), created by the importer, range 8.4-10.2 mg/dL from this report"). If
   that fails, Health Assistant makes its own, as it would have, the result says so,
   and the one it made gets the printed range after the import. **Health Assistant
-  0.17.1 fails every biomarker create and update a Manager sends** (HTTP 500: its
-  catalog-write hook adds a seed-provenance row its own row-level security refuses),
-  so on 0.17.1 the importer says so once, leaves the naming to Health Assistant and
-  adds only the ranges, which it does take;
+  0.17.1 failed every biomarker create and update a Manager sent** (HTTP 500: its
+  catalog-write hook added a seed-provenance row its own row-level security refused;
+  fixed upstream in #370 and #376). Tested on 0.18.2 these work; on 0.17.1 the
+  importer says so once, leaves the naming to Health Assistant and adds only the
+  ranges, which that version did take;
 - `ha-importer check` checks every code the app uses against it;
 - a FHIR file's LOINC-coded record with no name of its own is shown by LOINC's name,
   and a code LOINC does not have, or has deprecated, is flagged;
@@ -260,11 +265,12 @@ Health Assistant up), the plan merges it into the system one instead. Health Ass
 makes an admin enrol MFA before a password sign-in, which this command cannot do, so
 in practice that needs an admin account without MFA.
 
-On **Health Assistant 0.17.1**, only the **range** and **relink** changes go through
-for a Manager: it fails every biomarker update with HTTP 500 (see above), so code,
-rename, categorize and merge are reported `failed` (a merge fails on its first step,
-adding the aliases, before it deletes anything). Plan and apply again once Health
-Assistant is fixed: what was done is skipped.
+On **Health Assistant 0.18.2** every kind of change goes through for a Manager,
+except a range in a unit Health Assistant does not have: a Manager cannot add a unit
+(HTTP 403), so that range is reported `failed`, on its own. On **0.17.1** only the
+**range** and **relink** changes went through (it failed every biomarker update with
+HTTP 500, a merge on its first step, adding the aliases, before it deleted anything);
+plan and apply again after upgrading: what was done is skipped.
 
 `apply` re-reads the catalog and checks each ticked change against what the plan saw:
 one whose biomarker has changed since is refused as stale (plan again), one already

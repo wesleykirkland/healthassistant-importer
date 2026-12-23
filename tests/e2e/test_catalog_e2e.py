@@ -7,12 +7,11 @@ run as a person runs them, from this machine, with the made-up LOINC table
 scripts/e2e.sh builds; what Health Assistant holds afterwards is read back over its
 API.
 
-Health Assistant 0.17.1 fails every biomarker create and update a Manager sends
-(HTTP 500: its catalog-write hook adds a seed-provenance row with no seed version,
-which its own row-level security refuses). So, on 0.17.1, of a plan only the ranges
-and the relinks are done; codes, names, categories and merges fail, a merge before
-it deletes anything. A system admin's update of a system biomarker (which has a
-provenance row) goes through.
+Health Assistant 0.17.1 failed every biomarker create and update a Manager sent
+(HTTP 500, a seed-provenance row its own row-level security refused); 0.18.2 takes
+them, so a plan's codes, names, categories, merges and ranges are all done. What a
+Manager still cannot do is add a unit (HTTP 403), so a range in a unit Health
+Assistant lacks fails, on its own.
 """
 
 from __future__ import annotations
@@ -162,13 +161,15 @@ def test_plan_and_apply(
     _only(plan, set(seeded.values()))
     capsys.readouterr()
 
-    # 1: something failed (Health Assistant 0.17.1's 500s), said per change
+    # 1: one change failed (a range in a unit a Manager cannot add), said per change
     assert run("apply", str(plan), "--yes") == 1
     out = capsys.readouterr().out
     assert "    done  range: Calcium, corrected for albumin" in out
-    assert "  failed  merge: alb" in out
-    assert "  failed  code: Calcium, corrected for albumin" in out
-    assert "biomarker update: HTTP 500" in out
+    assert "    done  merge: alb" in out
+    assert "    done  code: Calcium, corrected for albumin" in out
+    assert "    done  rename: Creat urine" in out
+    assert "  failed  range: Hgb." in out
+    assert "Health Assistant unit \u201cg/dL\u201d: HTTP 403" in out
 
     rows = _catalog(ha)
     # The range went in: a stratified row in the readings' unit, no global min/max
@@ -182,15 +183,16 @@ def test_plan_and_apply(
     assert rows[calcium]["reference_range_min"] is None
     listed = _ok(ha.http.get(f"/api/v1/biomarkers/{calcium}/reference-ranges"), "ranges")
     assert [(r["low"], r["high"]) for r in listed] == [(8.4, 10.2)]
-    # The failed updates changed nothing, and the merge deleted nothing: its alias
-    # update (first) failed
-    assert rows[calcium]["code"] is None
-    assert rows[creat]["name"] == "Creat urine"
-    assert alb in rows
+    # The updates went through: coded, renamed, and the merge deleted the duplicate
+    # and relinked its readings
+    assert rows[calcium]["code"] == "46099-8"
+    assert rows[creat]["name"] == "Creatinine, urine"
+    assert alb not in rows
+    assert rows[hgb]["reference_ranges"] == []
     linked = {o["code"]["text"]: o["biomarker_id"] for o in _observations(ha, stack.patient_id)}
-    assert linked["alb"] == alb
+    assert linked["alb"] == albumin
 
-    # Again: the range is already there; the rest fail as before
+    # Again: what was done is skipped; the range in the unit it cannot add fails as before
     assert run("apply", str(plan), "--yes") == 1
     assert " already  range: Calcium, corrected for albumin" in capsys.readouterr().out
 
