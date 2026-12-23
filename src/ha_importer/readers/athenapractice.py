@@ -178,7 +178,10 @@ def _lab(doc: Document, head: Header, source: Source, settings: Settings) -> Ext
         conclusion=conclusion,
     )
     items, skipped = lab_report.records(results, how, ocr=ocr)
-    items.append(_file_item(doc, head, record_id(chart, "file", head.date, head.kind), None))
+    # Named by the tests it holds: several can be reported on one day.
+    keys = sorted(r.key for r in results)
+    file_id = record_id(chart, "file", head.date, head.kind, head.title, *keys)
+    items.append(_file_item(doc, head, file_id, None))
     return Extraction(
         reader=AthenaPractice.name,
         kind="Lab report",

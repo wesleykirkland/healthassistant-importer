@@ -81,6 +81,8 @@ class Row:
     # be updated", or "possible duplicate: ..." with ``duplicate`` set.
     already: str = ""
     duplicate: bool = False
+    # Health Assistant's id of the document it already has, for a link ("" otherwise).
+    already_document_id: str = ""
     # A reading: the Health Assistant biomarker it would be linked to, or why none
     # (``unlinked``: it would be stored but show on no chart or trend).
     biomarker: str = ""
@@ -280,6 +282,7 @@ def _mark_existing(rows: list[Row], existing: Existing, source_key: str) -> None
         if match is None or row.destination == "-":
             continue
         row.already = match.text
+        row.already_document_id = match.document_id
         row.duplicate = not match.ours
         if row.duplicate and row.reason == LEFT_OUT:
             row.reason = LEFT_OUT_DUPLICATE
