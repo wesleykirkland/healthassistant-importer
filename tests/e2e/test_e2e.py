@@ -170,8 +170,9 @@ def test_a_new_biomarker_has_the_printed_range(
     """POST /biomarkers/{id}/reference-ranges, which a Manager may call: the biomarker
     gets the range the lab printed, in the reading's unit (by Health Assistant's unit
     id). A unit its table lacks (mEq/L) the importer tries to add first, with
-    POST /biomarkers/units, which Health Assistant refuses a Manager (HTTP 403, 0.18.2;
-    0.17.1 answered 400): that range gets no row, and the result page says so."""
+    POST /biomarkers/units, which Health Assistant refuses a Manager (HTTP 403, by design:
+    units are global, system admin only; 0.17.1 answered 400): that range gets no row, and
+    the result page says so."""
     units = {u["symbol"]: u["id"] for u in ha.http.get("/api/v1/biomarkers/units").json()}
     biomarkers = ha.http.get("/api/v1/biomarkers/").json()
     (calcium,) = [b for b in biomarkers if b["code"] == "17861-6"]

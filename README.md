@@ -93,8 +93,9 @@ With it:
   against it, has one too. The lab's printed range still wins for its own readings. A
   unit Health Assistant does not know is added to it first (`POST /biomarkers/units`,
   named and typed: "mEq/L", *Milliequivalents per liter*), so the range has a unit to
-  be matched by; if Health Assistant refuses (a Manager gets HTTP 403 on 0.18.2, 400 on
-  0.17.1), that range gets no row, with a warning. `catalog plan` plans such ranges too, saying which unit each adds,
+  be matched by; units are global, so only a system admin may add one: a Manager gets HTTP 403
+  (by design, 0.18.2; 0.17.1 answered 400) and that range gets no row, with a warning. Adding the
+  unit once as a system admin, or by hand, lets the range through. `catalog plan` plans such ranges too, saying which unit each adds,
   and `catalog apply` adds the unit before the range. The confirmation
   screen says which ("new biomarker “Calcium, corrected for albumin” (in Blood
   Laboratory), created by the importer, range 8.4-10.2 mg/dL from this report"). If
@@ -266,8 +267,9 @@ makes an admin enrol MFA before a password sign-in, which this command cannot do
 in practice that needs an admin account without MFA.
 
 On **Health Assistant 0.18.2** every kind of change goes through for a Manager,
-except a range in a unit Health Assistant does not have: a Manager cannot add a unit
-(HTTP 403), so that range is reported `failed`, on its own. On **0.17.1** only the
+except a range in a unit Health Assistant does not have: units are global, so only a system
+admin may add one and a Manager gets HTTP 403 (by design, not a fault), so that range is
+reported `failed`, on its own. On **0.17.1** only the
 **range** and **relink** changes went through (it failed every biomarker update with
 HTTP 500, a merge on its first step, adding the aliases, before it deleted anything);
 plan and apply again after upgrading: what was done is skipped.

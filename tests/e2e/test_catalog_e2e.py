@@ -10,8 +10,8 @@ API.
 Health Assistant 0.17.1 failed every biomarker create and update a Manager sent
 (HTTP 500, a seed-provenance row its own row-level security refused); 0.18.2 takes
 them, so a plan's codes, names, categories, merges and ranges are all done. What a
-Manager still cannot do is add a unit (HTTP 403), so a range in a unit Health
-Assistant lacks fails, on its own.
+Manager still cannot do is add a unit (HTTP 403: units are global, so only a system
+admin may), so a range in a unit Health Assistant lacks fails, on its own.
 """
 
 from __future__ import annotations
