@@ -142,22 +142,19 @@ def test_results_and_vitals(imported: str, ha: HealthAssistant, stack: Stack) ->
     assert readings["8302-2"] == 64  # height, from the visit note
 
 
-def test_new_biomarkers_under_health_assistant_0_17_1(
+def test_new_biomarkers_are_made_by_the_importer(
     imported: str, ha: HealthAssistant, stack: Stack
 ) -> None:
-    """Health Assistant 0.17.1 fails a Manager's POST /biomarkers/ with a 500 (its
-    catalog-write hook adds a seed-provenance row with no seed version, which its own
-    row-level security refuses). The importer says so once and imports all the same;
-    Health Assistant links the reading to one it makes itself, named as printed."""
-    assert (
-        "Health Assistant failed to make or name biomarkers (Health Assistant biomarker "
-        "create: HTTP 500)" in imported
-    )
+    """The importer makes a biomarker for a test Health Assistant has not seen (Health
+    Assistant 0.17.1 failed that with a 500, and the importer left the naming to it):
+    named by LOINC, with its class, and the reading is linked to it."""
+    assert "failed to make or name biomarkers" not in imported
+    assert "created biomarker \u201cSodium\u201d for \u201cSodium\u201d" in imported
     r = ha.http.get("/api/v1/biomarkers/")
     assert r.status_code == 200
     (sodium,) = [b for b in r.json() if b["code"] == "2951-2"]
     assert (sodium["name"], sodium["scope"]) == ("Sodium", "tenant")
-    assert sodium["class_concept_id"] is None
+    assert sodium["class_concept_id"] is not None
     observations = _get(ha, "/observations", patient_id=stack.patient_id, limit=500)
     linked = {
         o["biomarker_id"]
@@ -170,12 +167,11 @@ def test_new_biomarkers_under_health_assistant_0_17_1(
 def test_a_new_biomarker_has_the_printed_range(
     imported: str, ha: HealthAssistant, stack: Stack
 ) -> None:
-    """POST /biomarkers/{id}/reference-ranges, which 0.17.1 does take from a Manager:
-    the biomarker Health Assistant made gets the range the lab printed, in the
-    reading's unit (by Health Assistant's unit id). A unit its table lacks (mEq/L in
-    0.17.1's) the importer adds first, with POST /biomarkers/units, which 0.17.1
-    refuses (HTTP 400: the same seed-provenance write as a biomarker's): that range
-    gets no row, and the result page says so."""
+    """POST /biomarkers/{id}/reference-ranges, which a Manager may call: the biomarker
+    gets the range the lab printed, in the reading's unit (by Health Assistant's unit
+    id). A unit its table lacks (mEq/L) the importer tries to add first, with
+    POST /biomarkers/units, which Health Assistant refuses a Manager (HTTP 403, 0.18.2;
+    0.17.1 answered 400): that range gets no row, and the result page says so."""
     units = {u["symbol"]: u["id"] for u in ha.http.get("/api/v1/biomarkers/units").json()}
     biomarkers = ha.http.get("/api/v1/biomarkers/").json()
     (calcium,) = [b for b in biomarkers if b["code"] == "17861-6"]
@@ -187,7 +183,7 @@ def test_a_new_biomarker_has_the_printed_range(
     assert "mEq/L" not in units
     (sodium,) = [b for b in biomarkers if b["code"] == "2951-2"]
     assert sodium["reference_ranges"] == []
-    assert "Health Assistant unit \u201cmEq/L\u201d: HTTP 400" in imported
+    assert "Health Assistant unit \u201cmEq/L\u201d: HTTP 403" in imported
 
 
 def test_medications_events_and_documents(imported: str, ha: HealthAssistant, stack: Stack) -> None:
