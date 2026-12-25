@@ -1,8 +1,8 @@
 # healthassistant-importer: documents -> Health Assistant, with a confirmation screen.
-# See README.md. Build with `mise run image`: it passes mise.toml's Python and uv pins
-# (a test keeps these defaults equal to them) and VERSION, which a release sets from
-# its tag.
-ARG PYTHON_VERSION=3.14.3
+# See README.md. Build with `mise run image`: it passes mise.toml's Python and uv versions and
+# VERSION, which a release sets from its tag. A plain `docker build` uses these defaults
+# (a test keeps uv's equal to mise.toml; any Python the project supports will do).
+ARG PYTHON_VERSION=3.15.3
 ARG UV_VERSION=0.14.0
 
 FROM ghcr.io/astral-sh/uv:${UV_VERSION} AS uv
